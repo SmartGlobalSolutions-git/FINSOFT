@@ -1,0 +1,5 @@
+0000000000000000000000000000000000000000 5de4dc337d062d0231a257d01111f3ef228b3a86 Balahariharan-Sgs <balahariharan@sgsapp.in> 1764658503 +0530	commit (initial): first commit
+5de4dc337d062d0231a257d01111f3ef228b3a86 0000000000000000000000000000000000000000 Balahariharan-Sgs <balahariharan@sgsapp.in> 1764658515 +0530	Branch: renamed refs/heads/master to refs/heads/main
+0000000000000000000000000000000000000000 5de4dc337d062d0231a257d01111f3ef228b3a86 Balahariharan-Sgs <balahariharan@sgsapp.in> 1764658515 +0530	Branch: renamed refs/heads/master to refs/heads/main
+5de4dc337d062d0231a257d01111f3ef228b3a86 239f7fbf37ca07467fd2f849f06f2dbe6055c0d0 Balahariharan-Sgs <balahariharan@sgsapp.in> 1764658829 +0530	commit: Remove build and large files
+239f7fbf37ca07467fd2f849f06f2dbe6055c0d0 548ce4e87853dab243341e4f5999c3be07fe192c Balahariharan-Sgs <balahariharan@sgsapp.in> 1764659007 +0530	commit: Clean build files and update .gitignore

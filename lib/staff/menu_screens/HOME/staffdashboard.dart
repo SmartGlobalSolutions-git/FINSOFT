@@ -1,0 +1,4230 @@
+import 'dart:convert';
+import 'dart:math';
+import 'package:microfinsoft_flutter/staff/menu_screens/HOME/attendance.dart';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:microfinsoft_flutter/main.dart';
+import 'package:microfinsoft_flutter/staff/loginscreen.dart';
+import 'package:microfinsoft_flutter/staff/drawer_screen.dart';
+
+class CompanyModel {
+  final String cid;
+  final String uid;
+  final String ledId;
+  final String defAcc;
+  final String companyName;
+
+  CompanyModel({
+    required this.cid,
+    required this.uid,
+    required this.ledId,
+    required this.defAcc,
+    required this.companyName,
+  });
+
+  factory CompanyModel.fromJson(Map<String, dynamic> json) {
+    return CompanyModel(
+      cid: json['cid'].toString(),
+      uid: json['uid'].toString(),
+      ledId: json['led_id'].toString(),
+      defAcc: json['def_acc'].toString(),
+      companyName: json['company_name'].toString(),
+    );
+  }
+}
+
+class Dashboard extends StatefulWidget {
+  final String token;
+  final String name;
+  final String uid;
+  final dynamic userData;
+  final String mobile;
+  final String cid;
+
+  const Dashboard({
+    super.key,
+    required this.token,
+    required this.name,
+    required this.uid,
+    required this.userData,
+    required this.mobile,
+    required this.cid,
+  });
+
+  @override
+  State<Dashboard> createState() => _DashboardState();
+}
+
+class _DashboardState extends State<Dashboard> {
+  // -------------------------
+  // Styling / storage / state
+  // -------------------------
+  final Color primaryColor = const Color(0xff1A237E);
+  final storage = const FlutterSecureStorage();
+
+  late String userName;
+  late String userId;
+  late String userToken;
+  late String userMobile;
+  late String userCid;
+
+  String deviceId = '';
+  String lt = '12345';
+  String ln = '12345';
+  String ledId = '';
+
+  bool _isChecking = false;
+  bool _dialogShown = false;
+  bool _attendanceApprovalRequired = false;
+  bool _showApprovalPopup = false;
+  bool _redirectingToAttendance = false;
+  String uid = "";
+
+  // State variables for overall dashboard data
+  int _chitReceiptCount = 0;
+  int _chitTotalAmount = 0;
+  int _loanReceiptCount = 0;
+  int _loanTotalAmount = 0;
+  int _enrollmentCount = 0;
+  int _enrollmentTotalAmount = 0;
+  int _totalReceiptCount = 0;
+  int _totalReceiptAmount = 0;
+
+  bool _isLoadingDashboardData = false;
+  String _dashboardError = '';
+
+  // Business Report Data
+  List<dynamic> _businessReportData = [];
+  bool _isLoadingBusinessReport = false;
+  String _businessReportError = '';
+
+  // UI overlay state
+  bool showProfileMenu = false;
+
+  // -------------------------
+  // COMPANY SWITCH STATE
+  // -------------------------
+  bool _isLoadingCompanies = false;
+  bool _isSwitchingCompany = false;
+  List<CompanyModel> _companies = [];
+  String activeCompanyName = "";
+  CompanyModel? _selectedCompany;
+
+  // NEW: State variable to control Business Report button visibility
+  bool _showBusinessReportButton = true;
+
+  // NEW: Role-based visibility
+  bool _showBusinessReports = false;
+  int _userRoleId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+
+    userName = widget.name;
+    userId = widget.uid;
+    userToken = widget.token;
+    userMobile = widget.mobile;
+    userCid = widget.cid;
+
+    _loadUID();
+    _saveUserData();
+    _getLocation();
+
+    _getDeviceId().then((_) async {
+      await _restoreLastCompany();
+      await _checkUserRole(); // NEW: Check user role
+      await _fetchCompanies();
+      _loadDashboardData();
+      _loadBusinessReportData();
+      
+      // Check if we need to show approval popup after returning from attendance
+      _checkPendingApproval();
+    });
+  }
+// In _DashboardState class, update the _checkUserRole method:
+
+// NEW: Check user role from shared preferences and API response
+Future<void> _checkUserRole() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    
+    // Try multiple sources for role ID
+    int roleIdFromPrefs = prefs.getInt('role') ?? 0;
+    int roleIdFromUserData = widget.userData['role'] is int 
+        ? widget.userData['role'] 
+        : int.tryParse(widget.userData['role']?.toString() ?? '0') ?? 0;
+    
+    // Use the role from user data if available, otherwise from prefs
+    _userRoleId = roleIdFromUserData != 0 ? roleIdFromUserData : roleIdFromPrefs;
+    
+    // DEBUG: Log all role sources
+    debugPrint("🔍 ROLE CHECK - Prefs: $roleIdFromPrefs, UserData: $roleIdFromUserData, Final: $_userRoleId");
+    debugPrint("🔍 FULL USER DATA: ${widget.userData}");
+    
+    // Show business reports for role 1 (admin/supervisor) AND ensure user has permission
+    setState(() {
+      _showBusinessReports = _userRoleId == 1;
+    });
+    
+    debugPrint("✅ User Role ID: $_userRoleId, Show Business Reports: $_showBusinessReports");
+  } catch (e) {
+    debugPrint("❌ Error checking user role: $e");
+    setState(() {
+      _showBusinessReports = false;
+    });
+  }
+}
+
+  // Check if we have a pending approval to show popup
+  void _checkPendingApproval() async {
+    final prefs = await SharedPreferences.getInstance();
+    final hasPendingApproval = prefs.getBool('has_pending_approval') ?? false;
+    
+    if (hasPendingApproval && mounted) {
+      setState(() {
+        _showApprovalPopup = true;
+      });
+      _showWaitingForApprovalPopup();
+    }
+  }
+
+  // -------------------------
+  // Helper UI methods
+  // -------------------------
+  void _showBottomSheetSafe(Widget child) {
+    if (!mounted) return;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => child,
+    );
+  }
+
+  void _safeSetShowProfileMenu(bool value) {
+    if (!mounted) return;
+    setState(() => showProfileMenu = value);
+  }
+
+  // -------------------------
+  // AUTH / STORAGE / DEVICE
+  // -------------------------
+  Future<void> _loadUID() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      dynamic savedUid = prefs.get("uid");
+      if (savedUid is int) {
+        uid = savedUid.toString();
+      } else if (savedUid is String) {
+        uid = savedUid;
+      } else {
+        uid = widget.uid;
+      }
+
+      dynamic savedLed = prefs.get("led_id");
+      if (savedLed is int) {
+        ledId = savedLed.toString();
+      } else if (savedLed is String) {
+        ledId = savedLed;
+      } else {
+        ledId = "";
+      }
+
+      debugPrint("✅ Loaded LED ID: $ledId");
+
+    } catch (e) {
+      uid = widget.uid;
+      ledId = "";
+      debugPrint("❌ Error loading uid/led_id: $e");
+    }
+  }
+
+  Future<void> _restoreLastCompany() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    final savedCidRaw = prefs.get("cid");
+    final savedUidRaw = prefs.get("uid");
+    final savedCompanyRaw = prefs.get("company_name");
+
+    if (savedCidRaw != null) {
+      userCid = savedCidRaw.toString();
+    }
+
+    if (savedUidRaw != null) {
+      uid = savedUidRaw.toString();
+    }
+
+    if (savedCompanyRaw != null) {
+      activeCompanyName = savedCompanyRaw.toString();
+    }
+  }
+
+  Future<void> _saveUserData() async {
+    try {
+      await storage.write(
+        key: "user_data",
+        value: jsonEncode({
+          "name": userName,
+          "cid": userCid,
+          "token": userToken,
+          "mobile": userMobile,
+          "uid": userId,
+          "lt": lt,
+          "ln": ln,
+        }),
+      );
+    } catch (e) {
+      debugPrint("Error saving user data: $e");
+    }
+  }
+
+  Future<void> _getDeviceId() async {
+    try {
+      final android = await DeviceInfoPlugin().androidInfo;
+      deviceId = android.id ?? "12345";
+      _startTokenMonitor();
+    } catch (e) {
+      deviceId = "12345";
+      debugPrint("Error getting device ID: $e");
+    }
+  }
+
+  Future<void> _getLocation() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        debugPrint("Location service not enabled");
+        return;
+      }
+
+      LocationPermission perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.deniedForever) {
+        debugPrint("Location permission denied forever");
+        return;
+      }
+
+      Position pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.medium,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        lt = pos.latitude.toString();
+        ln = pos.longitude.toString();
+      });
+    } catch (e) {
+      debugPrint("Error getting location: $e");
+    }
+  }
+
+  // UPDATED: Use only type 112 for company switching
+  Future<void> _fetchCompanies() async {
+    if (_isLoadingCompanies) return;
+
+    setState(() => _isLoadingCompanies = true);
+
+    try {
+      final body = {
+        "type": "112",
+        "uid": uid.isNotEmpty ? uid : userId,
+        "cid": userCid,
+        "device_id": deviceId,
+        "lt": lt,
+        "ln": ln,
+      };
+
+      debugPrint("🔄 COMPANY SWITCH API 112 CALL ===> $body");
+
+      final response = await http.post(
+        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+        body: body,
+      );
+
+      final data = jsonDecode(response.body);
+      debugPrint("🔄 COMPANY SWITCH RESPONSE ===> $data");
+
+      if (data["error"] == false && data["company_map"] != null) {
+        final List list = data["company_map"];
+        _companies = list.map((e) => CompanyModel.fromJson(e)).toList();
+
+        _selectedCompany = _companies.firstWhere(
+          (c) => c.cid == userCid,
+          orElse: () => _companies.first,
+        );
+
+        activeCompanyName = _selectedCompany!.companyName;
+      }
+    } catch (e) {
+      debugPrint("Company API Error: $e");
+    } finally {
+      setState(() => _isLoadingCompanies = false);
+    }
+  }
+
+  Future<void> _confirmSwitch(CompanyModel company) async {
+    if (_isSwitchingCompany) return;
+
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text("Switch Company"),
+        content: Text("Switch to ${company.companyName}?"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Cancel"),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Switch"),
+          ),
+        ],
+      ),
+    );
+
+    if (yes == true) _switchCompany(company);
+  }
+
+  Future<void> _switchCompany(CompanyModel company) async {
+    try {
+      setState(() => _isSwitchingCompany = true);
+
+      // Call type 112 API for company switch
+      final switchResponse = await _callCompanySwitchAPI(company.cid);
+      
+      if (switchResponse['success'] == true) {
+        await _updateSharedPreferences(switchResponse, company);
+        
+        setState(() {
+          userCid = company.cid;
+          uid = switchResponse['userData']['uid']?.toString() ?? company.uid;
+          ledId = switchResponse['userData']['led_id']?.toString() ?? company.ledId;
+          activeCompanyName = company.companyName;
+          _selectedCompany = company;
+          showProfileMenu = false;
+        });
+
+        await _loadDashboardData();
+        await _loadBusinessReportData();
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Switched to ${company.companyName}")),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Failed to switch company: ${switchResponse['message']}")),
+        );
+      }
+    } catch (e) {
+      debugPrint("Company switch error: $e");
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Error switching company: $e")),
+      );
+    } finally {
+      setState(() => _isSwitchingCompany = false);
+    }
+  }
+
+  Future<Map<String, dynamic>> _callCompanySwitchAPI(String newCid) async {
+    try {
+      final body = {
+        "type": "112",
+        "cid": newCid,
+        "lt": lt,
+        "ln": ln,
+        "device_id": deviceId,
+        "uid": uid.isNotEmpty ? uid : userId,
+      };
+
+      debugPrint("🔄 COMPANY SWITCH API 112 CALL ===> $body");
+
+      final response = await http.post(
+        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+        body: body,
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception("HTTP ${response.statusCode}: ${response.body}");
+      }
+
+      final data = jsonDecode(response.body);
+      debugPrint("🔄 COMPANY SWITCH RESPONSE ===> $data");
+
+      if (data["error"] == false) {
+        // Extract company data and user data from response
+        final companyMap = data["company_map"] as List?;
+        if (companyMap != null && companyMap.isNotEmpty) {
+          final targetCompany = companyMap.firstWhere(
+            (company) => company["cid"]?.toString() == newCid,
+            orElse: () => companyMap.first,
+          );
+
+          final comData = targetCompany["com_data"] ?? {};
+          final userData = targetCompany["user"] ?? {};
+
+          return {
+            "success": true,
+            "comData": comData,
+            "userData": userData,
+            "message": "Company switched successfully",
+          };
+        } else {
+          return {
+            "success": false,
+            "message": "No company data found in response",
+          };
+        }
+      } else {
+        return {
+          "success": false,
+          "message": data["error_msg"] ?? "Failed to switch company",
+        };
+      }
+    } catch (e) {
+      debugPrint("❌ Company switch API error: $e");
+      return {
+        "success": false,
+        "message": e.toString(),
+      };
+    }
+  }
+
+  Future<void> _updateSharedPreferences(Map<String, dynamic> switchResponse, CompanyModel company) async {
+    final prefs = await SharedPreferences.getInstance();
+    final comData = switchResponse['comData'] as Map<String, dynamic>;
+    final userData = switchResponse['userData'] as Map<String, dynamic>;
+
+    // Update company data
+    await prefs.setString("cid", company.cid);
+    await prefs.setString("uid", userData['uid']?.toString() ?? company.uid);
+    await prefs.setString("led_id", userData['led_id']?.toString() ?? company.ledId);
+    await prefs.setString("def_acc", userData['def_acc']?.toString() ?? company.defAcc);
+    await prefs.setString("company_name", company.companyName);
+
+    // Update com_data
+    await prefs.setString("com_data", jsonEncode(comData));
+    await prefs.setString("company_name", comData['name']?.toString() ?? company.companyName);
+    await prefs.setString("company_address", comData['address']?.toString() ?? '');
+    await prefs.setString("company_phone", comData['phone']?.toString() ?? '');
+    await prefs.setString("company_logo", comData['logo']?.toString() ?? '');
+    await prefs.setString("company_gstin", comData['gstin']?.toString() ?? '');
+
+    // Update user data
+    final updatedUserData = {
+      "token": userToken, // Keep the same token
+      "username": userName,
+      "device_id": deviceId,
+      "lt": lt,
+      "ln": ln,
+      "role": userData['role']?.toString() ?? 'user',
+      "com_data": comData,
+      ...userData,
+    };
+
+    // Store complete user data
+    await prefs.setString('user_data', jsonEncode(updatedUserData));
+    
+    // Store individual fields for easy access
+    await prefs.setString('saved_username', userName);
+    await prefs.setString('token', userToken);
+    await prefs.setString('deviceId', deviceId);
+    await prefs.setString('cid', company.cid);
+    await prefs.setString('lt', lt);
+    await prefs.setString('ln', ln);
+    await prefs.setString('role', userData['role']?.toString() ?? 'user');
+    await prefs.setInt('uid', int.tryParse(userData['uid']?.toString() ?? '0') ?? 0);
+    await prefs.setString('led_id', userData['led_id']?.toString() ?? company.ledId);
+
+    debugPrint("✅ SharedPreferences updated for company: ${company.companyName}");
+  }
+
+  // -------------------------
+  // DASHBOARD OVERALL DATA
+  // -------------------------
+  Future<void> _loadDashboardData() async {
+    if (_isLoadingDashboardData) return;
+
+    if (mounted) {
+      setState(() {
+        _isLoadingDashboardData = true;
+        _dashboardError = '';
+      });
+    }
+
+    try {
+      final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
+
+      final now = DateTime.now();
+      final todayDate =
+          "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+
+      final String effectiveUid = uid.isNotEmpty ? uid : widget.uid;
+      final String effectiveDeviceId = deviceId.isNotEmpty ? deviceId : "12345";
+
+      final body = {
+        "type": "109",
+        "lt": lt,
+        "ln": ln,
+        "device_id": effectiveDeviceId,
+        "cid": userCid,
+        "uid": effectiveUid,
+        "date": todayDate,
+      };
+
+      debugPrint("DASHBOARD OVERALL API CALL ===> $body");
+
+      final response = await http.post(
+        url,
+        body: body,
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+      ).timeout(const Duration(seconds: 30));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        debugPrint("DASHBOARD OVERALL RESPONSE ===> $data");
+
+        await _handleDashboardResponse(data);
+      } else {
+        throw Exception("HTTP ${response.statusCode}: ${response.body}");
+      }
+    } catch (e) {
+      debugPrint("Error loading dashboard data: $e");
+      if (mounted) {
+        setState(() {
+          _dashboardError = e.toString();
+          _setDefaultValues();
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingDashboardData = false;
+        });
+      }
+    }
+  }
+
+  // -------------------------
+  // BUSINESS REPORT DATA (type:115)
+  // -------------------------
+  Future<void> _loadBusinessReportData() async {
+    if (_isLoadingBusinessReport) return;
+
+    if (mounted) {
+      setState(() {
+        _isLoadingBusinessReport = true;
+        _businessReportError = '';
+      });
+    }
+
+    try {
+      final body = {
+        "type": "115",
+        "cid": userCid,
+        "lt": lt,
+        "ln": ln,
+        "device_id": deviceId,
+        "led_id": ledId,
+      };
+
+      debugPrint("📊 BUSINESS REPORT API 115 CALL ===> $body");
+
+      final response = await http.post(
+        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+        body: body,
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception("HTTP ${response.statusCode}: ${response.body}");
+      }
+
+      final data = jsonDecode(response.body);
+      debugPrint("📊 BUSINESS REPORT RESPONSE ===> ${data['data']?.length ?? 0} agents");
+
+      if (mounted) {
+        setState(() {
+          _isLoadingBusinessReport = false;
+        });
+      }
+
+      if (data["error"] == false) {
+        setState(() {
+          _businessReportData = data["data"] ?? [];
+        });
+      } else {
+        setState(() {
+          _businessReportError = data["message"] ?? "Failed to fetch business report";
+          _businessReportData = [];
+        });
+      }
+    } catch (e) {
+      debugPrint("❌ Business Report API error: $e");
+      if (mounted) {
+        setState(() {
+          _isLoadingBusinessReport = false;
+          _businessReportError = e.toString();
+          _businessReportData = [];
+        });
+      }
+    }
+  }
+
+  Future<void> _handleDashboardResponse(Map<String, dynamic> data) async {
+    try {
+      if (data["status"] == true) {
+        final chitReceipt = data["chit_receipt"] ?? {};
+        final loanReceipt = data["loan_receipt"] ?? {};
+        final enrollData = data["enroll_data"] ?? {};
+        final totalReceipt = data["total_receipt"] ?? {};
+
+        if (mounted) {
+          setState(() {
+            _chitReceiptCount = _safeParseInt(chitReceipt["total_member"]);
+            _chitTotalAmount = _safeParseInt(chitReceipt["total_amount"]);
+            _loanReceiptCount = _safeParseInt(loanReceipt["total_member"]);
+            _loanTotalAmount = _safeParseInt(loanReceipt["total_amount"]);
+            _enrollmentCount = _safeParseInt(enrollData["total_member"]);
+            _enrollmentTotalAmount = _safeParseInt(enrollData["total_amount"]);
+            _totalReceiptCount = _safeParseInt(totalReceipt["total_member"]);
+            _totalReceiptAmount = _safeParseInt(totalReceipt["total_amount"]);
+          });
+        }
+
+        debugPrint("Dashboard data loaded successfully");
+      } else {
+        final chitReceipt = data["chit_receipt"] ?? {};
+        final loanReceipt = data["loan_receipt"] ?? {};
+        final enrollData = data["enroll_data"] ?? {};
+        final totalReceipt = data["total_receipt"] ?? {};
+
+        if (mounted) {
+          setState(() {
+            _chitReceiptCount = _safeParseInt(chitReceipt["total_member"]);
+            _chitTotalAmount = _safeParseInt(chitReceipt["total_amount"]);
+            _loanReceiptCount = _safeParseInt(loanReceipt["total_member"]);
+            _loanTotalAmount = _safeParseInt(loanReceipt["total_amount"]);
+            _enrollmentCount = _safeParseInt(enrollData["total_member"]);
+            _enrollmentTotalAmount = _safeParseInt(enrollData["total_amount"]);
+            _totalReceiptCount = _safeParseInt(totalReceipt["total_member"]);
+            _totalReceiptAmount = _safeParseInt(totalReceipt["total_amount"]);
+          });
+        }
+
+        final errorMsg = data["error_msg"] ?? data["message"] ?? "Unknown error";
+        debugPrint("Dashboard API status false, but using data anyway: $errorMsg");
+      }
+    } catch (e) {
+      debugPrint("Error handling dashboard response: $e");
+      if (mounted) {
+        setState(() {
+          _dashboardError = "Data parsing error: $e";
+          _setDefaultValues();
+        });
+      }
+    }
+  }
+
+  int _safeParseInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is String) {
+      return int.tryParse(value) ?? 0;
+    }
+    if (value is double) return value.toInt();
+    return 0;
+  }
+
+  void _setDefaultValues() {
+    if (mounted) {
+      setState(() {
+        _chitReceiptCount = 0;
+        _chitTotalAmount = 0;
+        _loanReceiptCount = 0;
+        _loanTotalAmount = 0;
+        _enrollmentCount = 0;
+        _enrollmentTotalAmount = 0;
+        _totalReceiptCount = 0;
+        _totalReceiptAmount = 0;
+      });
+    }
+  }
+
+  void _refreshDashboard() {
+    // Ensure button is visible when refreshing
+    if (mounted) {
+      setState(() {
+        _showBusinessReportButton = true;
+      });
+    }
+    _loadDashboardData();
+    _loadBusinessReportData();
+  }
+
+  // -------------------------
+  // TOKEN MONITOR - UPDATED FOR ATTENDANCE APPROVAL FLOW
+  // -------------------------
+  void _startTokenMonitor() {
+    if (_isChecking) return;
+    _isChecking = true;
+    _monitorLoop();
+  }
+
+  void _monitorLoop() async {
+    while (_isChecking && mounted) {
+      await Future.delayed(const Duration(seconds: 10));
+      if (_isChecking && mounted) {
+        await _checkTokenStatus();
+      }
+    }
+  }
+
+  Future<void> _checkTokenStatus() async {
+    try {
+      final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
+
+      final String effectiveUid = uid.isNotEmpty ? uid : widget.uid;
+      final String effectiveDeviceId = deviceId.isNotEmpty ? deviceId : "12345";
+
+      final body = {
+        "type": "4",
+        "token": userToken,
+        "device_id": effectiveDeviceId,
+        "lt": lt,
+        "ln": ln,
+        "cid": userCid,
+        "uid": effectiveUid,
+      };
+
+      debugPrint("TOKEN body data RESPONSE ===> $body");
+
+      final response =
+          await http.post(url, body: body).timeout(const Duration(seconds: 30));
+      if (response.statusCode != 200) return;
+
+      final data = jsonDecode(response.body);
+      debugPrint("TOKEN CHECK RESPONSE ===> $data");
+
+      final bool hasError = data["error"] == true;
+      final String status = (data["status"] ?? "").toString().toLowerCase();
+      final String errorMsg = (data["error_msg"] ?? "").toString();
+
+      debugPrint("Error: $hasError, Status: $status, ErrorMsg: $errorMsg");
+
+      // Check for attendance approval required - SHOW POPUP FIRST
+      if (errorMsg.toLowerCase().contains("attendance") && 
+          errorMsg.toLowerCase().contains("approval")) {
+        debugPrint("🔄 ATTENDANCE APPROVAL REQUIRED - Showing popup");
+        
+        _isChecking = false;
+        
+        if (!_attendanceApprovalRequired && mounted && !_redirectingToAttendance) {
+          setState(() {
+            _attendanceApprovalRequired = true;
+          });
+          
+          // Show popup first, then navigate to attendance
+          _showAttendanceApprovalPopup(errorMsg);
+        }
+        return;
+      }
+
+      // If token becomes normal and we were waiting for approval, clear the flag
+      if (_attendanceApprovalRequired && status == "active") {
+        setState(() {
+          _attendanceApprovalRequired = false;
+          _redirectingToAttendance = false;
+        });
+        
+        // Clear any pending approval flags
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove('has_pending_approval');
+      }
+
+      if (status == "active") {
+        if (_dialogShown) _closeDialog();
+        return;
+      }
+
+      if (status == "inactive") {
+        _isChecking = false;
+
+        if (!_dialogShown && mounted) {
+          _showExpiredDialog(
+              data["error_msg"]?.toString() ?? "Your session is inactive.");
+        }
+        return;
+      }
+    } catch (e) {
+      debugPrint("Token check error: $e");
+    }
+  }
+
+  // Show attendance approval required popup
+  void _showAttendanceApprovalPopup(String message) {
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null) return;
+
+    showDialog(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (dCtx) => WillPopScope(
+        onWillPop: () async => false,
+        child: AlertDialog(
+          title: Text(
+            "Attendance Approval Required",
+            style: GoogleFonts.nunito(fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.timer, size: 48, color: Colors.orange),
+              SizedBox(height: 16),
+              Text(
+                "Please Complete Attendance",
+                style: GoogleFonts.nunito(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              SizedBox(height: 8),
+              Text(
+                message,
+                style: GoogleFonts.nunito(
+                  fontSize: 14,
+                  color: Colors.grey[600],
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dCtx, rootNavigator: true).pop();
+                _handleLogout();
+              },
+              child: Text(
+                "Logout",
+                style: GoogleFonts.nunito(
+                  color: Colors.red,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(dCtx, rootNavigator: true).pop();
+                _navigateToAttendanceScreen();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xff1A237E),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              ),
+              child: Text(
+                "Go to Attendance",
+                style: GoogleFonts.nunito(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Show waiting for approval popup (after returning from attendance)
+  void _showWaitingForApprovalPopup() {
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null) return;
+
+    showDialog(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (dCtx) => WillPopScope(
+        onWillPop: () async => false,
+        child: AlertDialog(
+          title: Text(
+            "Attendance Submitted",
+            style: GoogleFonts.nunito(fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.hourglass_empty, size: 48, color: Colors.orange),
+              SizedBox(height: 16),
+              Text(
+                "Wait for Admin Approval",
+                style: GoogleFonts.nunito(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              SizedBox(height: 8),
+              Text(
+                "Your attendance has been submitted successfully. Please wait for admin approval to continue using the app.",
+                style: GoogleFonts.nunito(
+                  fontSize: 14,
+                  color: Colors.grey[600],
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+          // actions: [
+          //   ElevatedButton(
+          //     onPressed: () {
+          //       Navigator.of(dCtx, rootNavigator: true).pop();
+          //       setState(() {
+          //         _showApprovalPopup = false;
+          //       });
+                
+          //       // Mark that we have pending approval
+          //       _markPendingApproval();
+                
+          //       // Continue with normal dashboard flow
+          //       _startTokenMonitor();
+          //     },
+          //     style: ElevatedButton.styleFrom(
+          //       backgroundColor: const Color(0xff1A237E),
+          //       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          //     ),
+          //     child: Text(
+          //       "OK",
+          //       style: GoogleFonts.nunito(
+          //         color: Colors.white,
+          //         fontWeight: FontWeight.bold,
+          //       ),
+          //     ),
+          //   ),
+          // ],
+        ),
+      ),
+    );
+  }
+
+  // Mark that we have pending approval in shared preferences
+  Future<void> _markPendingApproval() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('has_pending_approval', true);
+  }
+
+  // Navigate to attendance screen
+  void _navigateToAttendanceScreen() {
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null) return;
+
+    debugPrint("🚀 NAVIGATING TO ATTENDANCE SCREEN");
+
+    // Stop token monitoring during attendance
+    _isChecking = false;
+
+    // Hide the business report button when going to attendance
+    if (mounted) {
+      setState(() {
+        _showBusinessReportButton = false;
+      });
+    }
+
+    Navigator.of(ctx, rootNavigator: true).pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => Attendance(),
+      ),
+      (route) => false, // Remove all previous routes
+    ).then((value) {
+      // When returning from attendance screen, reset flags and restart monitoring
+      if (mounted) {
+        setState(() {
+          _attendanceApprovalRequired = false;
+          _redirectingToAttendance = false;
+          // Show the button again when returning to dashboard
+          _showBusinessReportButton = true;
+        });
+      }
+      
+      // Check if we need to show approval popup after returning from attendance
+      _checkPendingApproval();
+      
+      // Restart token monitor after a delay
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) {
+          _startTokenMonitor();
+        }
+      });
+    });
+  }
+
+  void _showExpiredDialog(String msg) {
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null) return;
+
+    if (_dialogShown) return;
+    
+    _dialogShown = true;
+
+    showDialog(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (dCtx) => WillPopScope(
+        onWillPop: () async => false,
+        child: AlertDialog(
+          title: Text(
+            "Session Notice",
+            style: GoogleFonts.nunito(fontWeight: FontWeight.bold),
+          ),
+          content: Text(msg, style: GoogleFonts.nunito()),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dCtx, rootNavigator: true).pop();
+                _dialogShown = false;
+                _isChecking = false;
+                Future.delayed(const Duration(seconds: 1), () {
+                  refreshTokenCheck();
+                });
+              },
+              child: Text(
+                "Refresh",
+                style: GoogleFonts.nunito(
+                  color: Colors.blue,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () async {
+                _isChecking = false;
+                _dialogShown = false;
+                Navigator.of(dCtx, rootNavigator: true).pop();
+                await _logoutAndRedirect();
+              },
+              child: Text(
+                "Logout",
+                style: GoogleFonts.nunito(
+                  color: Colors.red,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void refreshTokenCheck() {
+    if (!_isChecking) {
+      _isChecking = true;
+      _monitorLoop();
+    }
+  }
+
+  void _closeDialog() {
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null) return;
+
+    try {
+      if (Navigator.of(ctx, rootNavigator: true).canPop()) {
+        Navigator.of(ctx, rootNavigator: true).pop();
+      }
+    } catch (_) {}
+
+    _dialogShown = false;
+  }
+
+  Future<void> _logoutAndRedirect() async {
+    try {
+      _isChecking = false;
+      await storage.deleteAll();
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+
+      if (navigatorKey.currentState != null && mounted) {
+        navigatorKey.currentState!.pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const LoginScreen()),
+          (route) => false,
+        );
+      }
+    } catch (e) {
+      debugPrint("Logout error: $e");
+    }
+  }
+
+  void _handleLogout() async {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text("Logout",
+            style: GoogleFonts.nunito(fontWeight: FontWeight.bold)),
+        content: Text("Are you sure you want to logout?",
+            style: GoogleFonts.nunito()),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text("Cancel", style: GoogleFonts.nunito()),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              await _logoutAndRedirect();
+            },
+            child: Text("Logout",
+                style: GoogleFonts.nunito(
+                    color: Colors.red, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _isChecking = false;
+    super.dispose();
+  }
+
+  // -------------------------
+  // BUILD UI
+  // -------------------------
+  @override
+  Widget build(BuildContext context) {
+    // Show loading indicator if redirecting to attendance
+    if (_redirectingToAttendance) {
+      return Scaffold(
+        backgroundColor: const Color(0xff1A237E),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const CircularProgressIndicator(
+                color: Colors.white,
+                strokeWidth: 3,
+              ),
+              const SizedBox(height: 20),
+              Text(
+                "Redirecting to Attendance...",
+                style: GoogleFonts.nunito(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final width = MediaQuery.of(context).size.width;
+
+    return SafeArea(
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: const Color(0xffF3F3F3),
+            drawer: DrawerScreen(
+              userName: userName,
+              userMobile: userMobile,
+              userToken: userToken,
+              userCid: userCid,
+              userId: userId,
+            ),
+            appBar: AppBar(
+              elevation: 0,
+              backgroundColor: const Color(0xffE9E9E9),
+              leading: Builder(
+                builder: (context) => IconButton(
+                  icon: const Icon(Icons.menu, color: Color(0xff1A237E)),
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                ),
+              ),
+              title: _isLoadingCompanies
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(
+                      activeCompanyName.isEmpty
+                          ? "Select Company"
+                          : activeCompanyName,
+                      style: GoogleFonts.nunito(
+                        color: const Color(0xff1A237E),
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.refresh, color: Color(0xff1A237E)),
+                  onPressed: _refreshDashboard,
+                  tooltip: "Refresh Dashboard",
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 15),
+                  child: GestureDetector(
+                    onTap: () {
+                      _safeSetShowProfileMenu(!showProfileMenu);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: primaryColor,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.person,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            body: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 24),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Welcome, $userName!",
+                            style: GoogleFonts.nunito(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              color: primaryColor,
+                            ),
+                          ),
+                          if (_dashboardError.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.red[50],
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: Colors.red),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.error,
+                                      color: Colors.red, size: 16),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _dashboardError,
+                                      style: GoogleFonts.nunito(
+                                        color: Colors.red,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.close, size: 16),
+                                    onPressed: () {
+                                      setState(() {
+                                        _dashboardError = '';
+                                      });
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    GridView.count(
+                      childAspectRatio: 1.5,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                      children: [
+                        GestureDetector(
+                          onTap: () {
+                            _showBottomSheetSafe(
+                              ChitDetailsBottomPopup(
+                                userToken: userToken,
+                                deviceId: deviceId,
+                                lt: lt,
+                                ln: ln,
+                                cid: userCid,
+                                uid: uid,
+                                onDataUpdated: _loadDashboardData,
+                              ),
+                            );
+                          },
+                          child: _isLoadingDashboardData
+                              ? _loadingCard("Chit Receipt")
+                              : gradientCard(
+                                  "Chit Receipt",
+                                  _formatAmount(_chitTotalAmount),
+                                  ["#262EBE", "#262EBE"],
+                                  count: _chitReceiptCount,
+                                  showArrow: true,
+                                ),
+                        ),
+                        GestureDetector(
+                          onTap: () {
+                            _showBottomSheetSafe(
+                              LoanDetailsBottomPopup(
+                                userToken: userToken,
+                                deviceId: deviceId,
+                                lt: lt,
+                                ln: ln,
+                                cid: userCid,
+                                uid: uid,
+                                onDataUpdated: _loadDashboardData,
+                              ),
+                            );
+                          },
+                          child: _isLoadingDashboardData
+                              ? _loadingCard("Loan Receipt")
+                              : gradientCard(
+                                  "Loan Receipt",
+                                  _formatAmount(_loanTotalAmount),
+                                  ["#E00F34", "#E00F34"],
+                                  count: _loanReceiptCount,
+                                  showArrow: true,
+                                ),
+                        ),
+                        GestureDetector(
+                          onTap: () {
+                            _showBottomSheetSafe(
+                              EnrollmentBottomPopup(
+                                userToken: userToken,
+                                deviceId: deviceId,
+                                lt: lt,
+                                ln: ln,
+                                cid: userCid,
+                                uid: uid,
+                                ledId: ledId,
+                                onDataUpdated: _loadDashboardData,
+                              ),
+                            );
+                          },
+                          child: _isLoadingDashboardData
+                              ? _loadingCard("Enrollment")
+                              : solidCard(
+                                  "Enrolment",
+                                  _formatAmount(_enrollmentTotalAmount),
+                                  const Color(0xffFAB634),
+                                  count: _enrollmentCount,
+                                  showArrow: true,
+                                ),
+                        ),
+                        _isLoadingDashboardData
+                            ? _loadingCard("Total Receipt")
+                            : solidCard(
+                                "Total Receipt",
+                                _formatAmount(_totalReceiptAmount),
+                                const Color(0xff3DA444),
+                                count: _totalReceiptCount,
+                                showArrow: false,
+                              ),
+                      ],
+                    ),
+                    const SizedBox(height: 40),
+                    
+                    // BUSINESS REPORT SECTION - CONDITIONAL BASED ON ROLE
+                    if (_showBusinessReports) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              "Business Report",
+                              style: GoogleFonts.nunito(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            // Only show the button when _showBusinessReportButton is true
+                            if (_showBusinessReportButton)
+                              GestureDetector(
+                                onTap: () {
+                                  _showBottomSheetSafe(
+                                    BusinessReportBottomPopup(
+                                      userToken: userToken,
+                                      deviceId: deviceId,
+                                      lt: lt,
+                                      ln: ln,
+                                      cid: userCid,
+                                      uid: uid,
+                                      ledId: ledId,
+                                    ),
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xff1A237E),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text(
+                                    "View Details",
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      
+                      // BUSINESS REPORT CHART
+                      Builder(builder: (context) {
+                        final screenW = MediaQuery.of(context).size.width;
+                        final chartWidth = screenW - 40;
+                        const chartHeight = 213.0;
+
+                        return GestureDetector(
+                          onTap: () {
+                            if (_showBusinessReportButton) {
+                              _showBottomSheetSafe(
+                                BusinessReportBottomPopup(
+                                  userToken: userToken,
+                                  deviceId: deviceId,
+                                  lt: lt,
+                                  ln: ln,
+                                  cid: userCid,
+                                  uid: uid,
+                                  ledId: ledId,
+                                ),
+                              );
+                            }
+                          },
+                          child: Container(
+                            width: chartWidth,
+                            height: chartHeight,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: const Color(0xFFC0C0C0),
+                                width: 0.5,
+                              ),
+                              gradient: const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Color(0xffBFF3DB),
+                                  Color(0xff5FC1AD),
+                                  Color(0xff2E8B84),
+                                ],
+                              ),
+                            ),
+                            child: _isLoadingBusinessReport
+                                ? const Center(
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        CircularProgressIndicator(color: Colors.white),
+                                        SizedBox(height: 8),
+                                        Text(
+                                          "Loading Business Report...",
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : _businessReportError.isNotEmpty
+                                    ? Center(
+                                        child: Column(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            const Icon(Icons.error_outline, color: Colors.white, size: 40),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              "Failed to load data",
+                                              style: TextStyle(
+                                                color: Colors.white.withOpacity(0.9),
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                              textAlign: TextAlign.center,
+                                            ),
+                                          ],
+                                        ),
+                                      )
+                                    : _businessReportData.isEmpty
+                                        ? const Center(
+                                            child: Column(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Icon(Icons.bar_chart, size: 40, color: Colors.white),
+                                                SizedBox(height: 8),
+                                                Text(
+                                                  "No Business Data Available",
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          )
+                                        : Padding(
+                                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                                            child: BusinessReportChart(
+                                              data: _businessReportData,
+                                              chartHeight: chartHeight,
+                                            ),
+                                          ),
+                          ),
+                        );
+                      }),
+                      const SizedBox(height: 40),
+                    ],
+                    
+                    // COLLECTION REPORT SECTION - CONDITIONAL BASED ON ROLE
+                    if (_showBusinessReports) ...[
+                      Text(
+                        "Collection Report",
+                        style: GoogleFonts.nunito(
+                            fontSize: 16, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 10),
+                      Builder(builder: (context) {
+                        final screenW = MediaQuery.of(context).size.width;
+                        final chartWidth = screenW - 40;
+
+                        return Container(
+                          width: chartWidth,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                                color: const Color(0xC0C0C0), width: 0.5),
+                          ),
+                          child: Column(
+                            children: [
+                              _barRow("Branch 1", 0.7),
+                              const SizedBox(height: 16),
+                              _barRow("Branch 2", 0.85),
+                              const SizedBox(height: 16),
+                              _barRow("Branch 3", 0.45),
+                              const SizedBox(height: 20),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: const [
+                                  Text("0", style: TextStyle(fontSize: 13)),
+                                  Text("5k", style: TextStyle(fontSize: 13)),
+                                  Text("10k", style: TextStyle(fontSize: 13)),
+                                  Text("20k", style: TextStyle(fontSize: 13)),
+                                  Text("30k", style: TextStyle(fontSize: 13)),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                      const SizedBox(height: 40),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (showProfileMenu) ...[
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: () => _safeSetShowProfileMenu(false),
+                child: Container(color: Colors.transparent),
+              ),
+            ),
+            Positioned(
+              top: kToolbarHeight - 6,
+              right: 16,
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  width: 240,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.18),
+                        blurRadius: 12,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _isLoadingCompanies
+                          ? const Padding(
+                              padding: EdgeInsets.all(14),
+                              child: CircularProgressIndicator(),
+                            )
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: _companies.map((c) {
+                                final active = c.cid == userCid;
+                                return ListTile(
+                                  title: Text(
+                                    c.companyName,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: active ? Colors.green : Colors.black,
+                                    ),
+                                  ),
+                                  trailing: active
+                                      ? const Icon(Icons.check, color: Colors.green)
+                                      : null,
+                                  onTap: () => _confirmSwitch(c),
+                                );
+                              }).toList(),
+                            ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+          if (_isSwitchingCompany)
+            Positioned.fill(
+              child: Container(
+                color: Colors.black.withOpacity(0.4),
+                child: const Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // -------------------------
+  // UI helpers & cards
+  // -------------------------
+  Widget _profileItem(String name, String subtitle, bool online) {
+    return InkWell(
+      onTap: () {
+        _safeSetShowProfileMenu(false);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+        child: Row(
+          children: [
+            const Icon(Icons.person, color: Color(0xff1A237E), size: 28),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name,
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w600)),
+                  Text(subtitle,
+                      style:
+                          const TextStyle(fontSize: 11, color: Colors.grey)),
+                ],
+              ),
+            ),
+            if (online)
+              Container(
+                width: 10,
+                height: 10,
+                decoration: const BoxDecoration(
+                  color: Colors.green,
+                  shape: BoxShape.circle,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _loadingCard(String title) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xff262EBE),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: const [
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: Colors.white,
+                child: SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  "Loading",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600),
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios, size: 15, color: Colors.white),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            "Please wait...",
+            style: TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.bold),
+          ),
+        ],
+      ),);
+  }
+
+  Widget _barRow(String label, double percent) {
+    return SizedBox(
+      height: 34,
+      child: Row(
+        children: [
+          SizedBox(
+              width: 78,
+              child: Text(label, style: const TextStyle(fontSize: 14))),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(painter: VerticalDottedGridPainter()),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: percent,
+                    child: Container(
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: const Color(0xff0F6366),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget gradientCard(String title, String value, List<String> colors,
+      {int count = 0, bool showArrow = true}) {
+    return Container(
+      height: 130,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            _hexToColor(colors[0]),
+            _hexToColor(colors[1]),
+          ],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: Colors.white,
+                child: Text(
+                  count.toString(),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      color: Colors.black),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (showArrow)
+                const Icon(Icons.arrow_forward_ios,
+                    size: 18, color: Colors.white),
+            ],
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 28,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget solidCard(String title, String value, Color color,
+      {int count = 0, bool showArrow = true}) {
+    return Container(
+      height: 130,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: Colors.white,
+                child: Text(
+                  count.toString(),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      color: Colors.black),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (showArrow)
+                const Icon(Icons.arrow_forward_ios,
+                    size: 18, color: Colors.white),
+            ],
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 28,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _hexToColor(String code) {
+    try {
+      return Color(int.parse(code.substring(1, 7), radix: 16) + 0xFF000000);
+    } catch (e) {
+      return const Color(0xff262EBE);
+    }
+  }
+
+  String _formatAmount(int amount) {
+    if (amount >= 100000) {
+      return '${(amount / 100000).toStringAsFixed(1)}L';
+    } else if (amount >= 1000) {
+      return '${(amount / 1000).toStringAsFixed(1)}K';
+    }
+    return amount.toString();
+  }
+}
+
+// ===============================================================
+// BUSINESS REPORT CHART WIDGET
+// ===============================================================
+class BusinessReportChart extends StatelessWidget {
+  final List<dynamic> data;
+  final double chartHeight;
+
+  const BusinessReportChart({
+    super.key,
+    required this.data,
+    required this.chartHeight,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // Filter out agents with zero combined_total and sort by amount
+    final filteredAgents = data.where((agent) {
+      final total = agent["combined_total"] ?? 0;
+      return total > 0;
+    }).toList();
+
+    filteredAgents.sort((a, b) {
+      final totalA = a["combined_total"] ?? 0;
+      final totalB = b["combined_total"] ?? 0;
+      return totalB.compareTo(totalA);
+    });
+
+    // Take top agents for better visualization
+    final topAgents = filteredAgents.take(6).toList();
+
+    if (topAgents.isEmpty) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.bar_chart, size: 40, color: Colors.white),
+            SizedBox(height: 8),
+            Text(
+              "No Business Data",
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Find maximum value for scaling
+    final maxAmount = topAgents.map((agent) => agent["combined_total"] ?? 0).reduce((a, b) => a > b ? a : b);
+
+    return Column(
+      children: [
+        // Chart Title
+        const Text(
+          "Agent Performance",
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        
+        // Chart bars
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: topAgents.map((agent) {
+              final agentName = agent["agent_name"]?.toString() ?? "Unknown";
+              final amount = agent["combined_total"] ?? 0;
+              final percentage = maxAmount > 0 ? (amount / maxAmount) : 0;
+
+              return Expanded(
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Column(
+                    children: [
+                      // Bar
+                      Expanded(
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 4),
+                          child: FractionallySizedBox(
+                            heightFactor: percentage,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  begin: Alignment.bottomCenter,
+                                  end: Alignment.topCenter,
+                                  colors: [Color(0xff1A237E), Color(0xff3F51B5)],
+                                ),
+                                borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.1),
+                                    blurRadius: 2,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      // Amount label
+                      Text(
+                        _formatCompactNumber(amount),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                      ),
+
+                      // Agent name
+                      const SizedBox(height: 4),
+                      Text(
+                        _abbreviateName(agentName),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white,
+                        ),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+
+        // X-axis line
+        Container(
+          height: 1,
+          color: Colors.white.withOpacity(0.3),
+          margin: const EdgeInsets.only(top: 8),
+        ),
+      ],
+    );
+  }
+
+  String _formatCompactNumber(int number) {
+    if (number >= 10000000) {
+      return '${(number / 10000000).toStringAsFixed(1)}Cr';
+    } else if (number >= 100000) {
+      return '${(number / 100000).toStringAsFixed(1)}L';
+    } else if (number >= 1000) {
+      return '${(number / 1000).toStringAsFixed(1)}K';
+    }
+    return number.toString();
+  }
+
+  String _abbreviateName(String name) {
+    if (name.length <= 8) return name;
+    
+    // Try to abbreviate common patterns
+    final words = name.split(' ');
+    if (words.length > 1) {
+      return words.map((word) => word.isNotEmpty ? word[0] : '').join();
+    }
+    
+    // Return first 6 characters for long single words
+    return name.length > 6 ? '${name.substring(0, 6)}.' : name;
+  }
+}
+
+// ===============================================================
+// UPDATED CHIT DETAILS BOTTOM POPUP
+// ===============================================================
+class ChitDetailsBottomPopup extends StatefulWidget {
+  final String userToken;
+  final String deviceId;
+  final String lt;
+  final String ln;
+  final String cid;
+  final String uid;
+  final VoidCallback? onDataUpdated;
+
+  const ChitDetailsBottomPopup({
+    super.key,
+    required this.userToken,
+    required this.deviceId,
+    required this.lt,
+    required this.ln,
+    required this.cid,
+    required this.uid,
+    this.onDataUpdated,
+  });
+
+  @override
+  State<ChitDetailsBottomPopup> createState() => _ChitDetailsBottomPopupState();
+}
+
+class _ChitDetailsBottomPopupState extends State<ChitDetailsBottomPopup> {
+  late Future<Map<String, dynamic>> _chitDataFuture;
+  bool _isLoading = true;
+  String _errorMessage = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _chitDataFuture = _fetchChitData();
+  }
+
+  Future<Map<String, dynamic>> _fetchChitData() async {
+    try {
+      if (mounted) {
+        setState(() {
+          _isLoading = true;
+          _errorMessage = '';
+        });
+      }
+
+      final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
+
+      final now = DateTime.now();
+      final todayDate =
+          "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+
+      final body = {
+        "type": "106",
+        "lt": widget.lt,
+        "ln": widget.ln,
+        "device_id": widget.deviceId,
+        "cid": widget.cid,
+        "uid": widget.uid,
+        "date": todayDate,
+      };
+
+      debugPrint("CHIT RECEIPT API CALL ===> $body");
+
+      final response = await http.post(url, body: body);
+
+      if (response.statusCode != 200) {
+        throw Exception("HTTP ${response.statusCode}: ${response.body}");
+      }
+
+      final data = jsonDecode(response.body);
+      debugPrint("CHIT RECEIPT RESPONSE ===> $data");
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+
+      if (data["status"] == true) {
+        final int totalAmount = (data["total_amount"] is int)
+            ? data["total_amount"]
+            : int.tryParse((data["total_amount"] ?? "0").toString()) ?? 0;
+
+        return {
+          "success": true,
+          "total_amount": totalAmount,
+          "data": data["data"] ?? [],
+          "message": data["message"] ?? "Data fetched successfully",
+        };
+      } else {
+        final int totalAmount = (data["total_amount"] is int)
+            ? data["total_amount"]
+            : int.tryParse((data["total_amount"] ?? "0").toString()) ?? 0;
+
+        return {
+          "success": true,
+          "total_amount": totalAmount,
+          "data": data["data"] ?? [],
+          "message": data["error_msg"] ?? data["message"] ?? "Data available",
+        };
+      }
+    } catch (e) {
+      debugPrint("Chit receipt API error: $e");
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.toString();
+        });
+      }
+      return {
+        "success": false,
+        "message": "Network error: $e",
+        "total_amount": 0,
+        "data": [],
+      };
+    }
+  }
+
+  void _refreshData() {
+    if (mounted) {
+      setState(() {
+        _chitDataFuture = _fetchChitData();
+      });
+    }
+  }
+
+  void _onPopupClosed() {
+    if (widget.onDataUpdated != null) {
+      widget.onDataUpdated!();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.9,
+      decoration: const BoxDecoration(
+        color: Color(0xffF3F3F3),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      padding:
+          const EdgeInsets.only(top: 12, left: 16, right: 16, bottom: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 5,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade400,
+              borderRadius: BorderRadius.circular(2.5),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  "Chit Details",
+                  style: TextStyle(
+                    color: Color(0xff1A29C7),
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: _refreshData,
+                icon: const Icon(Icons.refresh, color: Color(0xff1A29C7)),
+                tooltip: "Refresh",
+              ),
+              GestureDetector(
+                onTap: () {
+                  _onPopupClosed();
+                  if (Navigator.of(context).canPop()) Navigator.pop(context);
+                },
+                child: const Icon(Icons.close, color: Colors.grey),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_isLoading)
+            const Expanded(
+              child: Center(
+                child: CircularProgressIndicator(color: Color(0xff1A29C7)),
+              ),
+            )
+          else if (_errorMessage.isNotEmpty)
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      "Error: $_errorMessage",
+                      style: const TextStyle(color: Colors.red),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton(
+                      onPressed: _refreshData,
+                      child: const Text("Retry"),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            FutureBuilder<Map<String, dynamic>>(
+              future: _chitDataFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Expanded(
+                    child: Center(
+                      child: CircularProgressIndicator(color: Color(0xff1A29C7)),
+                    ),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  return Expanded(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            "Error: ${snapshot.error}",
+                            style: const TextStyle(color: Colors.red),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 10),
+                          ElevatedButton(
+                            onPressed: _refreshData,
+                            child: const Text("Retry"),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                final data = snapshot.data!;
+                final List<dynamic> chitData = data["data"] ?? [];
+                final int totalAmount = data["total_amount"] ?? 0;
+                final String message = data["message"] ?? "";
+
+                return Expanded(
+                  child: Column(
+                    children: [
+                      if (message.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            message,
+                            style: TextStyle(
+                              color:
+                                  data["success"] == true ? Colors.green : Colors.orange,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 12, horizontal: 10),
+                        decoration: const BoxDecoration(
+                          color: Color(0xff1A237E),
+                          borderRadius:
+                              BorderRadius.vertical(top: Radius.circular(8)),
+                        ),
+                        child: const Row(
+                          children: [
+                            Expanded(
+                                flex: 3,
+                                child: Text("Name",
+                                    style: TextStyle(color: Colors.white))),
+                            Expanded(
+                                flex: 2,
+                                child: Center(
+                                    child: Text("Chit ID",
+                                        style:
+                                            TextStyle(color: Colors.white)))),
+                            Expanded(
+                                flex: 2,
+                                child: Center(
+                                    child: Text("Amount",
+                                        style:
+                                            TextStyle(color: Colors.white)))),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: chitData.isEmpty
+                            ? const Center(
+                                child: Text(
+                                  "No chit data available for today",
+                                  style: TextStyle(
+                                      color: Colors.grey, fontSize: 16),
+                                ),
+                              )
+                            : ListView(
+                                physics: const BouncingScrollPhysics(),
+                                children: [
+                                  ...chitData.map((item) => Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 14, horizontal: 10),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          border: Border(
+                                              bottom: BorderSide(
+                                                  color:
+                                                      Colors.grey.shade300)),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              flex: 3,
+                                              child: Text(
+                                                item["name"]?.toString() ??
+                                                    "N/A",
+                                                style: const TextStyle(
+                                                    fontWeight:
+                                                        FontWeight.w500),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              flex: 2,
+                                              child: Center(
+                                                child: Text(
+                                                  item["chit_id"]
+                                                          ?.toString() ??
+                                                      "N/A",
+                                                  style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w500),
+                                                ),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              flex: 2,
+                                              child: Center(
+                                                child: Text(
+                                                  "${item["amount"]?.toString() ?? "0"}/-",
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xff1A29C7),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      )),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 14, horizontal: 10),
+                                    decoration: const BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.vertical(
+                                          bottom: Radius.circular(8)),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        const Text(
+                                          "Total Amount",
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 18,
+                                              color: Color(0xff1A29C7)),
+                                        ),
+                                        Text(
+                                          "$totalAmount/-",
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xff1A29C7),
+                                            fontSize: 18,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xffF8981D),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          onPressed: () {},
+                          icon: const Icon(Icons.add, color: Colors.white),
+                          label: const Text("New Chit",
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w500)),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ===============================================================
+// UPDATED LOAN DETAILS POPUP
+// ===============================================================
+class LoanDetailsBottomPopup extends StatefulWidget {
+  final String userToken;
+  final String deviceId;
+  final String lt;
+  final String ln;
+  final String cid;
+  final String uid;
+  final VoidCallback? onDataUpdated;
+
+  const LoanDetailsBottomPopup({
+    super.key,
+    required this.userToken,
+    required this.deviceId,
+    required this.lt,
+    required this.ln,
+    required this.cid,
+    required this.uid,
+    this.onDataUpdated,
+  });
+
+  @override
+  State<LoanDetailsBottomPopup> createState() => _LoanDetailsBottomPopupState();
+}
+
+class _LoanDetailsBottomPopupState extends State<LoanDetailsBottomPopup> {
+  late Future<Map<String, dynamic>> _loanDataFuture;
+  bool _isLoading = true;
+  String _errorMessage = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loanDataFuture = _fetchLoanData();
+  }
+
+  Future<Map<String, dynamic>> _fetchLoanData() async {
+    try {
+      if (mounted) {
+        setState(() {
+          _isLoading = true;
+          _errorMessage = '';
+        });
+      }
+
+      final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
+
+      final now = DateTime.now();
+      final todayDate =
+          "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+
+      final body = {
+        "type": "107",
+        "lt": widget.lt,
+        "ln": widget.ln,
+        "device_id": widget.deviceId,
+        "cid": widget.cid,
+        "uid": widget.uid,
+        "date": todayDate,
+      };
+
+      debugPrint("LOAN RECEIPT API CALL ===> $body");
+
+      final response = await http.post(url, body: body);
+
+      if (response.statusCode != 200) {
+        throw Exception("HTTP ${response.statusCode}: ${response.body}");
+      }
+
+      final data = jsonDecode(response.body);
+      debugPrint("LOAN RECEIPT RESPONSE ===> $data");
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+
+      if (data["status"] == true) {
+        final int totalAmount = (data["total_amount"] is int)
+            ? data["total_amount"]
+            : int.tryParse((data["total_amount"] ?? "0").toString()) ?? 0;
+
+        return {
+          "success": true,
+          "total_amount": totalAmount,
+          "data": data["data"] ?? [],
+          "message": data["message"] ?? "Loan data fetched successfully",
+        };
+      } else {
+        final int totalAmount = (data["total_amount"] is int)
+            ? data["total_amount"]
+            : int.tryParse((data["total_amount"] ?? "0").toString()) ?? 0;
+
+        return {
+          "success": true,
+          "total_amount": totalAmount,
+          "data": data["data"] ?? [],
+          "message": data["error_msg"] ?? data["message"] ?? "Data available",
+        };
+      }
+    } catch (e) {
+      debugPrint("Loan receipt API error: $e");
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.toString();
+        });
+      }
+      return {
+        "success": false,
+        "message": "Network error: $e",
+        "total_amount": 0,
+        "data": [],
+      };
+    }
+  }
+
+  void _refreshData() {
+    if (mounted) {
+      setState(() {
+        _loanDataFuture = _fetchLoanData();
+      });
+    }
+  }
+
+  void _onPopupClosed() {
+    if (widget.onDataUpdated != null) {
+      widget.onDataUpdated!();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.9,
+      decoration: const BoxDecoration(
+        color: Color(0xffF3F3F3),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      padding:
+          const EdgeInsets.only(top: 12, left: 16, right: 16, bottom: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 5,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade400,
+              borderRadius: BorderRadius.circular(2.5),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  "Loan Details",
+                  style: TextStyle(
+                    color: Color(0xff1A29C7),
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: _refreshData,
+                icon: const Icon(Icons.refresh, color: Color(0xff1A29C7)),
+                tooltip: "Refresh",
+              ),
+              GestureDetector(
+                onTap: () {
+                  _onPopupClosed();
+                  if (Navigator.of(context).canPop()) Navigator.pop(context);
+                },
+                child: const Icon(Icons.close, color: Colors.grey),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_isLoading)
+            const Expanded(
+              child: Center(
+                child: CircularProgressIndicator(color: Color(0xff1A29C7)),
+              ),
+            )
+          else if (_errorMessage.isNotEmpty)
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      "Error: $_errorMessage",
+                      style: const TextStyle(color: Colors.red),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton(
+                      onPressed: _refreshData,
+                      child: const Text("Retry"),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            FutureBuilder<Map<String, dynamic>>(
+              future: _loanDataFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Expanded(
+                    child: Center(
+                      child: CircularProgressIndicator(color: Color(0xff1A29C7)),
+                    ),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  return Expanded(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            "Error: ${snapshot.error}",
+                            style: const TextStyle(color: Colors.red),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 10),
+                          ElevatedButton(
+                            onPressed: _refreshData,
+                            child: const Text("Retry"),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                final data = snapshot.data!;
+                final List<dynamic> loanData = data["data"] ?? [];
+                final int totalAmount = data["total_amount"] ?? 0;
+                final String message = data["message"] ?? "";
+
+                return Expanded(
+                  child: Column(
+                    children: [
+                      if (message.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            message,
+                            style: TextStyle(
+                              color:
+                                  data["success"] == true ? Colors.green : Colors.orange,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 12, horizontal: 10),
+                        decoration: const BoxDecoration(
+                          color: Color(0xff1A237E),
+                          borderRadius:
+                              BorderRadius.vertical(top: Radius.circular(8)),
+                        ),
+                        child: const Row(
+                          children: [
+                            Expanded(
+                                flex: 3,
+                                child: Text("Name",
+                                    style: TextStyle(color: Colors.white))),
+                            Expanded(
+                                flex: 2,
+                                child: Center(
+                                    child: Text("Loan ID",
+                                        style:
+                                            TextStyle(color: Colors.white)))),
+                            Expanded(
+                                flex: 2,
+                                child: Center(
+                                    child: Text("Amount",
+                                        style:
+                                            TextStyle(color: Colors.white)))),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: loanData.isEmpty
+                            ? const Center(
+                                child: Text(
+                                  "No loan data available for today",
+                                  style: TextStyle(
+                                      color: Colors.grey, fontSize: 16),
+                                ),
+                              )
+                            : ListView(
+                                physics: const BouncingScrollPhysics(),
+                                children: [
+                                  ...loanData.map((item) => Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 14, horizontal: 10),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          border: Border(
+                                              bottom: BorderSide(
+                                                  color:
+                                                      Colors.grey.shade300)),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              flex: 3,
+                                              child: Text(
+                                                item["name"]?.toString() ??
+                                                    "N/A",
+                                                style: const TextStyle(
+                                                    fontWeight:
+                                                        FontWeight.w500),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              flex: 2,
+                                              child: Center(
+                                                child: Text(
+                                                  item["loan_id"]
+                                                          ?.toString() ??
+                                                      "N/A",
+                                                  style: const TextStyle(
+                                                      fontWeight:
+                                                        FontWeight.w500),
+                                                ),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              flex: 2,
+                                              child: Center(
+                                                child: Text(
+                                                  "${item["amount"]?.toString() ?? "0"}/-",
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xff1A29C7),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      )),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 14, horizontal: 10),
+                                    decoration: const BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.vertical(
+                                          bottom: Radius.circular(8)),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        const Text(
+                                          "Total Amount",
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 18,
+                                              color: Color(0xff1A29C7)),
+                                        ),
+                                        Text(
+                                          "$totalAmount/-",
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xff1A29C7),
+                                            fontSize: 18,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xffF8981D),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                          ),
+                          onPressed: () {},
+                          icon: const Icon(Icons.add, color: Colors.white),
+                          label: const Text("New Loan",
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w500)),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ===============================================================
+// ENROLLMENT BOTTOM POPUP
+// ===============================================================
+class EnrollmentBottomPopup extends StatefulWidget {
+  final String userToken;
+  final String deviceId;
+  final String lt;
+  final String ln;
+  final String cid;
+  final String uid;
+  final String ledId;
+  final VoidCallback? onDataUpdated;
+
+  const EnrollmentBottomPopup({
+    super.key,
+    required this.userToken,
+    required this.deviceId,
+    required this.lt,
+    required this.ln,
+    required this.cid,
+    required this.uid,
+    required this.ledId,
+    this.onDataUpdated,
+  });
+
+  @override
+  State<EnrollmentBottomPopup> createState() => _EnrollmentBottomPopupState();
+}
+
+class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
+  late Future<Map<String, dynamic>> _enrollmentFuture;
+  bool _isLoading = true;
+  String _errorMessage = '';
+
+  String _filterLabel = "Today";
+  String _sdate = "";
+  String _edate = "";
+  String _ledId = "";
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLedIdAndInit();
+  }
+
+  Future<void> _loadLedIdAndInit() async {
+    try {
+      if (widget.ledId.isNotEmpty) {
+        _ledId = widget.ledId;
+        debugPrint("✅ Enrollment LED ID from Dashboard: $_ledId");
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        dynamic savedLed = prefs.get("led_id");
+        if (savedLed is int) {
+          _ledId = savedLed.toString();
+        } else if (savedLed is String) {
+          _ledId = savedLed;
+        } else {
+          _ledId = "";
+        }
+        debugPrint("✅ Enrollment LED ID from SharedPreferences: $_ledId");
+      }
+
+      _setTodayFilter();
+      setState(() {
+        _enrollmentFuture = _fetchEnrollmentData();
+      });
+    } catch (e) {
+      debugPrint("❌ Error loading led_id: $e");
+      _ledId = "";
+      _setTodayFilter();
+      setState(() {
+        _enrollmentFuture = _fetchEnrollmentData();
+      });
+    }
+  }
+
+  void _setTodayFilter() {
+    final now = DateTime.now();
+    final today =
+        "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+    _sdate = today;
+    _edate = today;
+    _filterLabel = "Today";
+    if (mounted) setState(() {});
+  }
+
+  void _setDayFilter(int days) {
+    final now = DateTime.now();
+    final start = now.subtract(Duration(days: days - 1));
+    _sdate =
+        "${start.year}-${start.month.toString().padLeft(2, '0')}-${start.day.toString().padLeft(2, '0')}";
+    _edate =
+        "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+    _filterLabel = "Last $days Days";
+
+    if (mounted) {
+      setState(() {
+        _enrollmentFuture = _fetchEnrollmentData();
+      });
+    }
+  }
+
+  void _showFilterSheet() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 10),
+          const Text("Filter By Date",
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const Divider(),
+          ListTile(
+            title: const Text("Today"),
+            onTap: () {
+              Navigator.pop(context);
+              _setTodayFilter();
+              setState(() => _enrollmentFuture = _fetchEnrollmentData());
+            },
+          ),
+          ListTile(
+            title: const Text("Last 3 Days"),
+            onTap: () {
+              Navigator.pop(context);
+              _setDayFilter(3);
+            },
+          ),
+          ListTile(
+            title: const Text("Last 7 Days"),
+            onTap: () {
+              Navigator.pop(context);
+              _setDayFilter(7);
+            },
+          ),
+          ListTile(
+            title: const Text("Last 30 Days"),
+            onTap: () {
+              Navigator.pop(context);
+              _setDayFilter(30);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> _fetchEnrollmentData() async {
+    debugPrint("\n" + "="*50);
+    debugPrint("🚀 STARTING ENROLLMENT API 108 CALL");
+    debugPrint("✅ FINAL LED ID BEING SENT: $_ledId");
+    debugPrint("="*50);
+    
+    try {
+      if (mounted) {
+        setState(() {
+          _isLoading = true;
+          _errorMessage = "";
+        });
+      }
+
+      final body = {
+        "type": "108",
+        "cid": widget.cid,
+        "lt": widget.lt,
+        "ln": widget.ln,
+        "device_id": widget.deviceId,
+        "led_id": _ledId,
+      };
+
+      debugPrint("📦 API 108 REQUEST BODY:");
+      debugPrint("   type: 108");
+      debugPrint("   cid: ${widget.cid}");
+      debugPrint("   lt: ${widget.lt}");
+      debugPrint("   ln: ${widget.ln}");
+      debugPrint("   device_id: ${widget.deviceId}");
+      debugPrint("   led_id: $_ledId");
+
+      final response = await http.post(
+        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+        body: body,
+      );
+
+      if (response.statusCode != 200) {
+        debugPrint("❌ HTTP ERROR: ${response.statusCode}");
+        throw Exception("HTTP ${response.statusCode}: ${response.body}");
+      }
+
+      final responseBody = response.body;
+      debugPrint("✅ RAW RESPONSE BODY LENGTH: ${responseBody.length} characters");
+      
+      final data = jsonDecode(responseBody);
+      debugPrint("\n📊 PARSED JSON RESPONSE:");
+      debugPrint("   status: ${data['status']}");
+      debugPrint("   total_amount: ${data['total_amount']}");
+      debugPrint("   sdate: ${data['sdate']}");
+      debugPrint("   edate: ${data['edate']}");
+      
+      if (data.containsKey('records')) {
+        final records = data['records'] as List;
+        debugPrint("   records_count: ${records.length}");
+      }
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+
+      if (data["status"] == "success") {
+        debugPrint("✅ API STATUS: SUCCESS");
+        return {
+          "success": true,
+          "total_amount": int.tryParse(data["total_amount"].toString()) ?? 0,
+          "records": data["records"] ?? [],
+          "sdate": data["sdate"] ?? _sdate,
+          "edate": data["edate"] ?? _edate,
+        };
+      } else {
+        debugPrint("⚠️ API STATUS: NOT SUCCESS");
+        return {
+          "success": false,
+          "total_amount": 0,
+          "records": [],
+          "error": data["error_msg"] ?? "Unknown error",
+        };
+      }
+    } catch (e) {
+      debugPrint("\n❌ ENROLLMENT API ERROR: $e");
+      
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.toString();
+        });
+      }
+      
+      return {
+        "success": false,
+        "total_amount": 0,
+        "records": [],
+        "error": e.toString(),
+      };
+    } finally {
+      debugPrint("="*50);
+      debugPrint("🏁 ENROLLMENT API CALL COMPLETED");
+      debugPrint("="*50 + "\n");
+    }
+  }
+
+  void _refreshData() {
+    setState(() {
+      _enrollmentFuture = _fetchEnrollmentData();
+    });
+  }
+
+  void _onClose() {
+    widget.onDataUpdated?.call();
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.9,
+      padding: const EdgeInsets.all(16),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  "Enrolment",
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xff1A237E),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xff1A237E),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: GestureDetector(
+                  onTap: _showFilterSheet,
+                  child: const Row(
+                    children: [
+                      Icon(Icons.filter_list, color: Colors.white, size: 16),
+                      SizedBox(width: 4),
+                      Text(
+                        "Filter",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                onPressed: _refreshData,
+                icon: const Icon(Icons.refresh, color: Color(0xff1A237E)),
+                tooltip: "Refresh",
+              ),
+              IconButton(
+                onPressed: _onClose,
+                icon: const Icon(Icons.close, color: Colors.grey),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.grey[100],
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Center(
+              child: Text(
+                _filterLabel,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xff1A237E),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xff1A237E),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    "Group Id",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    "Date",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    "Name",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    "Chit ID",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    "Amount",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (_isLoading)
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const CircularProgressIndicator(color: Color(0xff1A237E)),
+                    const SizedBox(height: 16),
+                    Text(
+                      "Loading Enrollment Data...",
+                      style: TextStyle(
+                        color: Colors.grey[600],
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (_errorMessage.isNotEmpty)
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                    const SizedBox(height: 16),
+                    Text(
+                      "Failed to Load Data",
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey[700],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Text(
+                        _errorMessage,
+                        style: const TextStyle(color: Colors.red, fontSize: 12),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      onPressed: _refreshData,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xff1A237E),
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      ),
+                      child: const Text(
+                        "Try Again",
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            FutureBuilder<Map<String, dynamic>>(
+              future: _enrollmentFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Expanded(
+                    child: Center(
+                      child: CircularProgressIndicator(color: Color(0xff1A237E)),
+                    ),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  return Expanded(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                          const SizedBox(height: 16),
+                          const Text(
+                            "Data Loading Error",
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.red,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            snapshot.error.toString(),
+                            style: const TextStyle(color: Colors.red, fontSize: 12),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 20),
+                          ElevatedButton(
+                            onPressed: _refreshData,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xff1A237E),
+                            ),
+                            child: const Text(
+                              "Retry",
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                final data = snapshot.data!;
+                final List<dynamic> list = data["records"] ?? [];
+                final totalAmount = data["total_amount"] ?? 0;
+
+                return Expanded(
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: list.isEmpty
+                            ? const Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.inbox_outlined, size: 64, color: Colors.grey),
+                                    SizedBox(height: 16),
+                                    Text(
+                                      "No Enrollment Data",
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        color: Colors.grey,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    SizedBox(height: 8),
+                                    Text(
+                                      "No records found for the selected period",
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.grey,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : ListView.builder(
+                                itemCount: list.length,
+                                physics: const BouncingScrollPhysics(),
+                                itemBuilder: (context, index) {
+                                  final item = list[index];
+                                  final date = item["date"]?.toString() ?? "-";
+                                  final formattedDate = _formatDate(date);
+                                  final group = item["group"]?.toString() ?? "-";
+                                  final amount = item["amount"]?.toString() ?? "0";
+                                  
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: Colors.grey.shade300),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withOpacity(0.05),
+                                          blurRadius: 2,
+                                          offset: const Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          flex: 2,
+                                          child: Column(
+                                            children: [
+                                              Text(
+                                                group,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Color(0xff1A237E),
+                                                ),
+                                                textAlign: TextAlign.center,
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                item["route"]?.toString() ?? "-",
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: Colors.grey,
+                                                ),
+                                                textAlign: TextAlign.center,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Expanded(
+                                          flex: 2,
+                                          child: Column(
+                                            children: [
+                                              Text(
+                                                formattedDate['day'] ?? "-",
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Color(0xff1A237E),
+                                                ),
+                                                textAlign: TextAlign.center,
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                formattedDate['month'] ?? "-",
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: Colors.grey,
+                                                ),
+                                                textAlign: TextAlign.center,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Expanded(
+                                          flex: 3,
+                                          child: Text(
+                                            item["name"]?.toString() ?? "-",
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                            textAlign: TextAlign.center,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        Expanded(
+                                          flex: 2,
+                                          child: Text(
+                                            "${item["chit"]?.toString() ?? "-"}",
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xff1A237E),
+                                            ),
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ),
+                                        Expanded(
+                                          flex: 2,
+                                          child: Text(
+                                            "$amount/-",
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
+                                              color: Colors.green,
+                                            ),
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                      Container(
+                        margin: const EdgeInsets.only(top: 16),
+                        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xff1A237E),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              "Total Amount",
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                            Text(
+                              "$totalAmount/-",
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Map<String, String> _formatDate(String date) {
+    try {
+      final parts = date.split('-');
+      if (parts.length == 3) {
+        final year = parts[0];
+        final month = int.parse(parts[1]);
+        final day = parts[2];
+        
+        final monthNames = {
+          1: 'Jan', 2: 'Feb', 3: 'Mar', 4: 'Apr', 5: 'May', 6: 'Jun',
+          7: 'Jul', 8: 'Aug', 9: 'Sep', 10: 'Oct', 11: 'Nov', 12: 'Dec'
+        };
+        
+        return {
+          'day': day,
+          'month': monthNames[month] ?? '-',
+          'year': year,
+        };
+      }
+    } catch (e) {
+      debugPrint("Error formatting date: $e");
+    }
+    return {'day': '-', 'month': '-', 'year': '-'};
+  }
+}
+
+// ===============================================================
+// BUSINESS REPORT BOTTOM POPUP
+// ===============================================================
+class BusinessReportBottomPopup extends StatefulWidget {
+  final String userToken;
+  final String deviceId;
+  final String lt;
+  final String ln;
+  final String cid;
+  final String uid;
+  final String ledId;
+
+  const BusinessReportBottomPopup({
+    super.key,
+    required this.userToken,
+    required this.deviceId,
+    required this.lt,
+    required this.ln,
+    required this.cid,
+    required this.uid,
+    required this.ledId,
+  });
+
+  @override
+  State<BusinessReportBottomPopup> createState() => _BusinessReportBottomPopupState();
+}
+
+class _BusinessReportBottomPopupState extends State<BusinessReportBottomPopup> {
+  late Future<Map<String, dynamic>> _businessReportFuture;
+  bool _isLoading = true;
+  String _errorMessage = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _businessReportFuture = _fetchBusinessReportData();
+  }
+
+  Future<Map<String, dynamic>> _fetchBusinessReportData() async {
+    try {
+      if (mounted) {
+        setState(() {
+          _isLoading = true;
+          _errorMessage = '';
+        });
+      }
+
+      final body = {
+        "type": "115",
+        "cid": widget.cid,
+        "lt": widget.lt,
+        "ln": widget.ln,
+        "device_id": widget.deviceId,
+        "led_id": widget.ledId,
+      };
+
+      debugPrint("📊 BUSINESS REPORT API 115 CALL ===> $body");
+
+      final response = await http.post(
+        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+        body: body,
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception("HTTP ${response.statusCode}: ${response.body}");
+      }
+
+      final data = jsonDecode(response.body);
+      debugPrint("📊 BUSINESS REPORT RESPONSE ===> ${data['data']?.length ?? 0} agents");
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+
+      if (data["error"] == false) {
+        return {
+          "success": true,
+          "data": data["data"] ?? [],
+          "overall_total": data["overall_total"] ?? 0,
+          "message": data["message"] ?? "Business report fetched successfully",
+        };
+      } else {
+        return {
+          "success": false,
+          "data": [],
+          "overall_total": 0,
+          "error": data["message"] ?? "Failed to fetch business report",
+        };
+      }
+    } catch (e) {
+      debugPrint("❌ Business Report API error: $e");
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.toString();
+        });
+      }
+      return {
+        "success": false,
+        "data": [],
+        "overall_total": 0,
+        "error": e.toString(),
+      };
+    }
+  }
+
+  void _refreshData() {
+    setState(() {
+      _businessReportFuture = _fetchBusinessReportData();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.9,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  "Business Report",
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xff1A237E),
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: _refreshData,
+                icon: const Icon(Icons.refresh, color: Color(0xff1A237E)),
+                tooltip: "Refresh",
+              ),
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close, color: Colors.grey),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          if (_isLoading)
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const CircularProgressIndicator(color: Color(0xff1A237E)),
+                    const SizedBox(height: 16),
+                    Text(
+                      "Loading Business Report...",
+                      style: TextStyle(
+                        color: Colors.grey[600],
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (_errorMessage.isNotEmpty)
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                    const SizedBox(height: 16),
+                    Text(
+                      "Failed to Load Business Report",
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey[700],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Text(
+                        _errorMessage,
+                        style: const TextStyle(color: Colors.red, fontSize: 12),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      onPressed: _refreshData,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xff1A237E),
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      ),
+                      child: const Text(
+                        "Try Again",
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            FutureBuilder<Map<String, dynamic>>(
+              future: _businessReportFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Expanded(
+                    child: Center(
+                      child: CircularProgressIndicator(color: Color(0xff1A237E)),
+                    ),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  return Expanded(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                          const SizedBox(height: 16),
+                          const Text(
+                            "Data Loading Error",
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.red,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            snapshot.error.toString(),
+                            style: const TextStyle(color: Colors.red, fontSize: 12),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 20),
+                          ElevatedButton(
+                            onPressed: _refreshData,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xff1A237E),
+                            ),
+                            child: const Text(
+                              "Retry",
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                final data = snapshot.data!;
+                final List<dynamic> agents = data["data"] ?? [];
+                final overallTotal = data["overall_total"] ?? 0;
+
+                final filteredAgents = agents.where((agent) {
+                  final total = agent["combined_total"] ?? 0;
+                  return total > 0;
+                }).toList();
+
+                filteredAgents.sort((a, b) {
+                  final totalA = a["combined_total"] ?? 0;
+                  final totalB = b["combined_total"] ?? 0;
+                  return totalB.compareTo(totalA);
+                });
+
+                return Expanded(
+                  child: Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xff1A237E),
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.1),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          children: [
+                            const Text(
+                              "Overall Business Summary",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              "₹${_formatNumber(overallTotal)}",
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 24,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              "${filteredAgents.length} Active Agents",
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.8),
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      Expanded(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            children: [
+                              const Text(
+                                "Agent Performance",
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xff1A237E),
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              ...filteredAgents.map((agent) => _buildAgentCard(agent)).toList(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAgentCard(Map<String, dynamic> agent) {
+    final agentName = agent["agent_name"]?.toString() ?? "Unknown";
+    final ledId = agent["led_id"]?.toString() ?? "";
+    final chitTotal = agent["chit"]?["total"] ?? 0;
+    final loanTotal = agent["loan"]?["total"] ?? 0;
+    final combinedTotal = agent["combined_total"] ?? 0;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey[300]!),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 2,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  agentName,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xff1A237E),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  "ID: $ledId",
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            flex: 4,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildAmountColumn("Chit", chitTotal),
+                _buildAmountColumn("Loan", loanTotal),
+                _buildAmountColumn("Total", combinedTotal, isTotal: true),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAmountColumn(String label, int amount, {bool isTotal = false}) {
+    return Column(
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w500,
+            color: Colors.grey[600],
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          "₹${_formatNumber(amount)}",
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: isTotal ? const Color(0xff1A237E) : Colors.green,
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _formatNumber(int number) {
+    if (number >= 10000000) {
+      return '${(number / 10000000).toStringAsFixed(1)}Cr';
+    } else if (number >= 100000) {
+      return '${(number / 100000).toStringAsFixed(1)}L';
+    } else if (number >= 1000) {
+      return '${(number / 1000).toStringAsFixed(1)}K';
+    }
+    return number.toString();
+  }
+}
+
+// ===============================================================
+// CHART PAINTERS
+// ===============================================================
+class VerticalDottedGridPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.grey.shade300
+      ..strokeWidth = 1;
+
+    final segments = 5;
+    for (int i = 0; i <= segments; i++) {
+      final x = size.width * (i / segments);
+      const dashHeight = 4.0;
+      const dashSpace = 4.0;
+      double y = 0;
+      while (y < size.height) {
+        canvas.drawLine(Offset(x, y), Offset(x, y + dashHeight), paint);
+        y += dashHeight + dashSpace;
+      }
+    }
+
+    final baseline = Paint()
+      ..color = Colors.black12
+      ..strokeWidth = 1.2;
+    canvas.drawLine(
+        Offset(0, size.height), Offset(size.width, size.height), baseline);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
