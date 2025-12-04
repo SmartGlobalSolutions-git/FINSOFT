@@ -166,43 +166,57 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
     }
   }
 
-  Future<void> _fetchAllSubscriberNames() async {
-    final Map<String, dynamic> body = {
-      'type': '103',
-      'lt': _lt,
-      'ln': _ln,
-      'device_id': _deviceId,
-      'token': _token,
-      'cid': _cid,
-    };
+ Future<void> _fetchAllSubscriberNames() async {
+  final Map<String, dynamic> body = {
+    'type': '103',
+    'lt': _lt,
+    'ln': _ln,
+    'device_id': _deviceId,
+    'token': _token,
+    'cid': _cid,
+  };
 
-    try {
-      final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
-        body: body,
-      );
+  try {
+    final response = await http.post(
+      Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+      body: body,
+    );
 
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        print('$data');
-        if (data['status'] == true && data['data'] != null) {
-          setState(() {
-            _allSubscriberNames = data['data'] ?? [];
-          });
-        }
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      print('Subscriber Names API Response: $data');
+      
+      if (data['status'] == true && data['data'] != null) {
+        // Convert the response format to match existing structure
+        final List<dynamic> subscriberData = data['data'];
+        final List<Map<String, dynamic>> formattedSubscribers = subscriberData.map((item) {
+          return {
+            'customer_name': item['name'] ?? '', // Changed to use 'name' field
+            'id': item['id']?.toString() ?? '', // Keep id if needed
+          };
+        }).toList();
+        
+        setState(() {
+          _allSubscriberNames = formattedSubscribers;
+        });
+        print('Loaded ${_allSubscriberNames.length} subscriber names');
       } else {
         setState(() {
           _allSubscriberNames = [];
         });
       }
-    } catch (e) {
+    } else {
       setState(() {
         _allSubscriberNames = [];
       });
     }
+  } catch (e) {
+    print('Error fetching subscriber names: $e');
+    setState(() {
+      _allSubscriberNames = [];
+    });
   }
-
-  // New method to fetch all family names (groups)
+}  // New method to fetch all family names (groups)
   Future<void> _fetchAllFamilyNames() async {
     final Map<String, dynamic> body = {
       'type': '104',
@@ -255,30 +269,28 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
     }
   }
 
-  void _filterCustomers(String searchTerm, String searchField) {
-    List<dynamic> results = [];
-    if (searchTerm.isEmpty) {
-      results = [];
-    } else {
-      if (searchField == 'loan_id') {
-        results = _allChitIds.where((customer) {
-          return (customer['loan_id'] ?? '').toString().startsWith(searchTerm);
-        }).toList();
-      } else if (searchField == 'name') {
-        results = _allSubscriberNames.where((customer) {
-          return (customer['customer_name'] ?? '')
-              .toString()
-              .toLowerCase()
-              .contains(searchTerm.toLowerCase());
-        }).toList();
-      }
+ void _filterCustomers(String searchTerm, String searchField) {
+  List<dynamic> results = [];
+  if (searchTerm.isEmpty) {
+    results = [];
+  } else {
+    if (searchField == 'loan_id') {
+      results = _allChitIds.where((customer) {
+        return (customer['loan_id'] ?? '').toString().startsWith(searchTerm);
+      }).toList();
+    } else if (searchField == 'name') {
+      results = _allSubscriberNames.where((customer) {
+        return (customer['customer_name'] ?? '') // This now contains the 'name' from API
+            .toString()
+            .toLowerCase()
+            .contains(searchTerm.toLowerCase());
+      }).toList();
     }
-    setState(() {
-      _foundCustomers = results;
-    });
   }
-
-  void _filterFamilyNames(String searchTerm) {
+  setState(() {
+    _foundCustomers = results;
+  });
+}  void _filterFamilyNames(String searchTerm) {
     List<dynamic> results = [];
     if (searchTerm.isEmpty) {
       results = [];
@@ -457,7 +469,7 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
               TextField(
                 controller: _chitIdController,
                 decoration: InputDecoration(
-                  hintText: "Enter Chit ID",
+                  hintText: "Enter Loan ID",
                   hintStyle: GoogleFonts.nunito(color: Colors.black45),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(6),

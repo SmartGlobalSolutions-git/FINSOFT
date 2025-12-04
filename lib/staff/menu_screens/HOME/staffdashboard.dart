@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:microfinsoft_flutter/staff/menu_screens/HOME/attendance.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/RECEPIT/chitrecepitscreen1.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/RECEPIT/loanrecepitscreen1.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:device_info_plus/device_info_plus.dart';
@@ -84,6 +88,12 @@ class _DashboardState extends State<Dashboard> {
   bool _showApprovalPopup = false;
   bool _redirectingToAttendance = false;
   String uid = "";
+  
+  // Track if we're already showing waiting for approval popup
+  bool _showingWaitingForApproval = false;
+  
+  // Track if we're already showing attendance approval popup
+  bool _showingAttendanceApproval = false;
 
   // State variables for overall dashboard data
   int _chitReceiptCount = 0;
@@ -103,6 +113,11 @@ class _DashboardState extends State<Dashboard> {
   bool _isLoadingBusinessReport = false;
   String _businessReportError = '';
 
+  // Branch Report Data
+  List<dynamic> _branchReportData = [];
+  bool _isLoadingBranchReport = false;
+  String _branchReportError = '';
+
   // UI overlay state
   bool showProfileMenu = false;
 
@@ -115,12 +130,16 @@ class _DashboardState extends State<Dashboard> {
   String activeCompanyName = "";
   CompanyModel? _selectedCompany;
 
-  // NEW: State variable to control Business Report button visibility
+  // State variable to control Business Report button visibility
   bool _showBusinessReportButton = true;
 
-  // NEW: Role-based visibility
+  // Role-based visibility
   bool _showBusinessReports = false;
+  bool _showCollectionReports = false;
   int _userRoleId = 0;
+
+  // Timer for periodic token checks (30 seconds)
+  Timer? _tokenCheckTimer;
 
   @override
   void initState() {
@@ -138,50 +157,104 @@ class _DashboardState extends State<Dashboard> {
 
     _getDeviceId().then((_) async {
       await _restoreLastCompany();
-      await _checkUserRole(); // NEW: Check user role
+      await _checkUserRole();
       await _fetchCompanies();
       _loadDashboardData();
       _loadBusinessReportData();
+      _loadBranchReportData();
       
-      // Check if we need to show approval popup after returning from attendance
       _checkPendingApproval();
+      
+      // Start token monitoring immediately
+      _startTokenMonitor();
     });
   }
-// In _DashboardState class, update the _checkUserRole method:
 
-// NEW: Check user role from shared preferences and API response
-Future<void> _checkUserRole() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    
-    // Try multiple sources for role ID
-    int roleIdFromPrefs = prefs.getInt('role') ?? 0;
-    int roleIdFromUserData = widget.userData['role'] is int 
-        ? widget.userData['role'] 
-        : int.tryParse(widget.userData['role']?.toString() ?? '0') ?? 0;
-    
-    // Use the role from user data if available, otherwise from prefs
-    _userRoleId = roleIdFromUserData != 0 ? roleIdFromUserData : roleIdFromPrefs;
-    
-    // DEBUG: Log all role sources
-    debugPrint("🔍 ROLE CHECK - Prefs: $roleIdFromPrefs, UserData: $roleIdFromUserData, Final: $_userRoleId");
-    debugPrint("🔍 FULL USER DATA: ${widget.userData}");
-    
-    // Show business reports for role 1 (admin/supervisor) AND ensure user has permission
-    setState(() {
-      _showBusinessReports = _userRoleId == 1;
-    });
-    
-    debugPrint("✅ User Role ID: $_userRoleId, Show Business Reports: $_showBusinessReports");
-  } catch (e) {
-    debugPrint("❌ Error checking user role: $e");
-    setState(() {
-      _showBusinessReports = false;
-    });
+  @override
+  void dispose() {
+    _tokenCheckTimer?.cancel();
+    _isChecking = false;
+    super.dispose();
   }
-}
 
-  // Check if we have a pending approval to show popup
+  Future<void> _checkUserRole() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      
+      debugPrint("🔍 STARTING ROLE CHECK...");
+      
+      final roleIdFromPrefs = prefs.getInt('role') ?? 0;
+      if (roleIdFromPrefs > 0) {
+        _userRoleId = roleIdFromPrefs;
+        debugPrint("✅ Role from SharedPreferences: $_userRoleId");
+      } else {
+        if (widget.userData != null) {
+          if (widget.userData['user'] != null && widget.userData['user'] is Map) {
+            final roleFromUserObj = widget.userData['user']['role'];
+            if (roleFromUserObj != null) {
+              _userRoleId = int.tryParse(roleFromUserObj.toString()) ?? 0;
+              debugPrint("✅ Role from widget.userData['user']: $_userRoleId");
+            }
+          }
+          
+          if (_userRoleId == 0) {
+            final roleDirect = widget.userData['role'];
+            if (roleDirect != null) {
+              _userRoleId = int.tryParse(roleDirect.toString()) ?? 0;
+              debugPrint("✅ Role from widget.userData direct: $_userRoleId");
+            }
+          }
+          
+          if (_userRoleId == 0) {
+            final roleIdField = widget.userData['role_id'];
+            if (roleIdField != null) {
+              _userRoleId = int.tryParse(roleIdField.toString()) ?? 0;
+              debugPrint("✅ Role from widget.userData['role_id']: $_userRoleId");
+            }
+          }
+        }
+      }
+
+      if (_userRoleId > 0 && roleIdFromPrefs == 0) {
+        await prefs.setInt('role', _userRoleId);
+        debugPrint("💾 Role stored in SharedPreferences: $_userRoleId");
+      }
+
+      if (_userRoleId == 0) {
+        _userRoleId = 0;
+        debugPrint("⚠️ No role found, defaulting to: $_userRoleId");
+      }
+
+      debugPrint("🔍 COMPLETE USER DATA STRUCTURE KEYS: ${widget.userData?.keys.toList() ?? 'null'}");
+      if (widget.userData?['user'] != null && widget.userData?['user'] is Map) {
+        debugPrint("🔍 USER OBJECT KEYS: ${(widget.userData?['user'] as Map).keys.toList()}");
+      }
+      
+      setState(() {
+        if (_userRoleId == 1) {
+          _showBusinessReports = true;
+          _showCollectionReports = false;
+        } else if (_userRoleId == 2) {
+          _showBusinessReports = false;
+          _showCollectionReports = false;
+        } else {
+          _showBusinessReports = false;
+          _showCollectionReports = true;
+        }
+      });
+      
+      debugPrint("🎯 FINAL - User Role ID: $_userRoleId");
+      debugPrint("📊 Report Visibility - Business: $_showBusinessReports, Collection: $_showCollectionReports");
+    } catch (e) {
+      debugPrint("❌ Error checking user role: $e");
+      setState(() {
+        _showBusinessReports = false;
+        _showCollectionReports = false;
+        _userRoleId = 0;
+      });
+    }
+  }
+
   void _checkPendingApproval() async {
     final prefs = await SharedPreferences.getInstance();
     final hasPendingApproval = prefs.getBool('has_pending_approval') ?? false;
@@ -289,7 +362,6 @@ Future<void> _checkUserRole() async {
     try {
       final android = await DeviceInfoPlugin().androidInfo;
       deviceId = android.id ?? "12345";
-      _startTokenMonitor();
     } catch (e) {
       deviceId = "12345";
       debugPrint("Error getting device ID: $e");
@@ -326,7 +398,6 @@ Future<void> _checkUserRole() async {
     }
   }
 
-  // UPDATED: Use only type 112 for company switching
   Future<void> _fetchCompanies() async {
     if (_isLoadingCompanies) return;
 
@@ -356,15 +427,24 @@ Future<void> _checkUserRole() async {
         final List list = data["company_map"];
         _companies = list.map((e) => CompanyModel.fromJson(e)).toList();
 
-        _selectedCompany = _companies.firstWhere(
-          (c) => c.cid == userCid,
-          orElse: () => _companies.first,
-        );
+        if (_companies.isNotEmpty) {
+          _selectedCompany = _companies.firstWhere(
+            (c) => c.cid == userCid,
+            orElse: () => _companies.first,
+          );
 
-        activeCompanyName = _selectedCompany!.companyName;
+          activeCompanyName = _selectedCompany!.companyName;
+        } else {
+          activeCompanyName ;
+        }
+      } else {
+        activeCompanyName ;
+        _companies = [];
       }
     } catch (e) {
       debugPrint("Company API Error: $e");
+      activeCompanyName ;
+      _companies = [];
     } finally {
       setState(() => _isLoadingCompanies = false);
     }
@@ -398,7 +478,6 @@ Future<void> _checkUserRole() async {
     try {
       setState(() => _isSwitchingCompany = true);
 
-      // Call type 112 API for company switch
       final switchResponse = await _callCompanySwitchAPI(company.cid);
       
       if (switchResponse['success'] == true) {
@@ -415,6 +494,7 @@ Future<void> _checkUserRole() async {
 
         await _loadDashboardData();
         await _loadBusinessReportData();
+        await _loadBranchReportData();
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text("Switched to ${company.companyName}")),
@@ -460,7 +540,6 @@ Future<void> _checkUserRole() async {
       debugPrint("🔄 COMPANY SWITCH RESPONSE ===> $data");
 
       if (data["error"] == false) {
-        // Extract company data and user data from response
         final companyMap = data["company_map"] as List?;
         if (companyMap != null && companyMap.isNotEmpty) {
           final targetCompany = companyMap.firstWhere(
@@ -503,14 +582,12 @@ Future<void> _checkUserRole() async {
     final comData = switchResponse['comData'] as Map<String, dynamic>;
     final userData = switchResponse['userData'] as Map<String, dynamic>;
 
-    // Update company data
     await prefs.setString("cid", company.cid);
     await prefs.setString("uid", userData['uid']?.toString() ?? company.uid);
     await prefs.setString("led_id", userData['led_id']?.toString() ?? company.ledId);
     await prefs.setString("def_acc", userData['def_acc']?.toString() ?? company.defAcc);
     await prefs.setString("company_name", company.companyName);
 
-    // Update com_data
     await prefs.setString("com_data", jsonEncode(comData));
     await prefs.setString("company_name", comData['name']?.toString() ?? company.companyName);
     await prefs.setString("company_address", comData['address']?.toString() ?? '');
@@ -518,9 +595,8 @@ Future<void> _checkUserRole() async {
     await prefs.setString("company_logo", comData['logo']?.toString() ?? '');
     await prefs.setString("company_gstin", comData['gstin']?.toString() ?? '');
 
-    // Update user data
     final updatedUserData = {
-      "token": userToken, // Keep the same token
+      "token": userToken,
       "username": userName,
       "device_id": deviceId,
       "lt": lt,
@@ -530,10 +606,7 @@ Future<void> _checkUserRole() async {
       ...userData,
     };
 
-    // Store complete user data
     await prefs.setString('user_data', jsonEncode(updatedUserData));
-    
-    // Store individual fields for easy access
     await prefs.setString('saved_username', userName);
     await prefs.setString('token', userToken);
     await prefs.setString('deviceId', deviceId);
@@ -680,6 +753,73 @@ Future<void> _checkUserRole() async {
     }
   }
 
+  // -------------------------
+  // BRANCH REPORT DATA (type:111)
+  // -------------------------
+  Future<void> _loadBranchReportData() async {
+    if (_isLoadingBranchReport) return;
+
+    if (mounted) {
+      setState(() {
+        _isLoadingBranchReport = true;
+        _branchReportError = '';
+      });
+    }
+
+    try {
+      final body = {
+        "type": "111",
+        "cid": userCid,
+        "lt": lt,
+        "ln": ln,
+        "device_id": deviceId,
+      };
+
+      debugPrint("🏢 BRANCH REPORT API 111 CALL ===> $body");
+
+      final response = await http.post(
+        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+        body: body,
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception("HTTP ${response.statusCode}: ${response.body}");
+      }
+
+      final data = jsonDecode(response.body);
+      debugPrint("🏢 BRANCH REPORT RESPONSE ===> $data");
+
+      if (mounted) {
+        setState(() {
+          _isLoadingBranchReport = false;
+        });
+      }
+
+      if (data["success"] == true || data["error"] == false) {
+        final branchData = data["data"] ?? [];
+        debugPrint("✅ Branch report data loaded: ${branchData.length} branches");
+        
+        setState(() {
+          _branchReportData = branchData;
+        });
+      } else {
+        setState(() {
+          _branchReportError = data["message"] ?? "Failed to fetch branch report";
+          _branchReportData = [];
+        });
+      }
+    } catch (e) {
+      debugPrint("❌ Branch Report API error: $e");
+      if (mounted) {
+        setState(() {
+          _isLoadingBranchReport = false;
+          _branchReportError = e.toString();
+          _branchReportData = [];
+        });
+      }
+    }
+  }
+
   Future<void> _handleDashboardResponse(Map<String, dynamic> data) async {
     try {
       if (data["status"] == true) {
@@ -761,7 +901,6 @@ Future<void> _checkUserRole() async {
   }
 
   void _refreshDashboard() {
-    // Ensure button is visible when refreshing
     if (mounted) {
       setState(() {
         _showBusinessReportButton = true;
@@ -769,112 +908,176 @@ Future<void> _checkUserRole() async {
     }
     _loadDashboardData();
     _loadBusinessReportData();
+    _loadBranchReportData();
   }
 
   // -------------------------
-  // TOKEN MONITOR - UPDATED FOR ATTENDANCE APPROVAL FLOW
+  // TOKEN MONITOR (TYPE 4)
   // -------------------------
   void _startTokenMonitor() {
     if (_isChecking) return;
+    
+    // Stop any existing timer
+    _tokenCheckTimer?.cancel();
+    
     _isChecking = true;
-    _monitorLoop();
-  }
-
-  void _monitorLoop() async {
-    while (_isChecking && mounted) {
-      await Future.delayed(const Duration(seconds: 10));
-      if (_isChecking && mounted) {
-        await _checkTokenStatus();
+    
+    // Initial check
+    _checkTokenStatus();
+    
+    // Set up periodic checks every 30 seconds
+    _tokenCheckTimer = Timer.periodic(const Duration(seconds: 10), (timer) {
+      if (mounted && _isChecking) {
+        _checkTokenStatus();
+      } else {
+        timer.cancel();
       }
-    }
+    });
   }
 
+  void _stopTokenMonitor() {
+    _isChecking = false;
+    _tokenCheckTimer?.cancel();
+  }
   Future<void> _checkTokenStatus() async {
-    try {
-      final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
-
-      final String effectiveUid = uid.isNotEmpty ? uid : widget.uid;
-      final String effectiveDeviceId = deviceId.isNotEmpty ? deviceId : "12345";
-
-      final body = {
-        "type": "4",
-        "token": userToken,
-        "device_id": effectiveDeviceId,
-        "lt": lt,
-        "ln": ln,
-        "cid": userCid,
-        "uid": effectiveUid,
-      };
-
-      debugPrint("TOKEN body data RESPONSE ===> $body");
-
-      final response =
-          await http.post(url, body: body).timeout(const Duration(seconds: 30));
-      if (response.statusCode != 200) return;
-
-      final data = jsonDecode(response.body);
-      debugPrint("TOKEN CHECK RESPONSE ===> $data");
-
-      final bool hasError = data["error"] == true;
-      final String status = (data["status"] ?? "").toString().toLowerCase();
-      final String errorMsg = (data["error_msg"] ?? "").toString();
-
-      debugPrint("Error: $hasError, Status: $status, ErrorMsg: $errorMsg");
-
-      // Check for attendance approval required - SHOW POPUP FIRST
-      if (errorMsg.toLowerCase().contains("attendance") && 
-          errorMsg.toLowerCase().contains("approval")) {
-        debugPrint("🔄 ATTENDANCE APPROVAL REQUIRED - Showing popup");
-        
-        _isChecking = false;
-        
-        if (!_attendanceApprovalRequired && mounted && !_redirectingToAttendance) {
-          setState(() {
-            _attendanceApprovalRequired = true;
-          });
-          
-          // Show popup first, then navigate to attendance
-          _showAttendanceApprovalPopup(errorMsg);
-        }
+  try {
+    // Check if token is empty
+    if (userToken.isEmpty) {
+      debugPrint("⚠️ WARNING: Token is empty, trying to reload");
+      await _reloadTokenFromStorage();
+    
+      if (userToken.isEmpty) {
+        debugPrint("❌ Token still empty, skipping check");
         return;
       }
+    }
 
-      // If token becomes normal and we were waiting for approval, clear the flag
-      if (_attendanceApprovalRequired && status == "active") {
-        setState(() {
-          _attendanceApprovalRequired = false;
-          _redirectingToAttendance = false;
-        });
-        
-        // Clear any pending approval flags
-        final prefs = await SharedPreferences.getInstance();
+    final url = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
+
+    final String effectiveUid = uid.isNotEmpty ? uid : widget.uid;
+    final String effectiveDeviceId = deviceId.isNotEmpty ? deviceId : "12345";
+
+    final body = {
+      "type": "109",
+      "token": userToken,
+      "device_id": effectiveDeviceId,
+      "lt": lt,
+      "ln": ln,
+      "cid": userCid,
+      "uid": effectiveUid,
+    };
+
+    debugPrint("🔄 TOKEN CHECK API (TYPE 4) CALL ===> $body");
+
+    final response =
+        await http.post(url, body: body).timeout(const Duration(seconds: 30));
+    
+    if (response.statusCode != 200) {
+      debugPrint("❌ HTTP ERROR: ${response.statusCode}");
+      return;
+    }
+
+    final data = jsonDecode(response.body);
+    debugPrint("🔄 TOKEN CHECK RESPONSE ===> $data");
+
+    final bool hasError = data["error"] == true;
+    final String status = (data["status"] ?? "").toString().toLowerCase();
+    final String errorMsg = (data["error_msg"] ?? "").toString();
+
+    debugPrint("📊 Token Check Result - Error: $hasError, Status: $status, ErrorMsg: $errorMsg");
+
+    // Handle the response based on requirements
+    if (status == "active") {
+      // Token is active - clear any pending approval flags and close dialogs
+      debugPrint("✅ Token is ACTIVE");
+      
+      // Only clear dialogs if we have pending approval
+      final prefs = await SharedPreferences.getInstance();
+      final hasPendingApproval = prefs.getBool('has_pending_approval') ?? false;
+      
+      if (hasPendingApproval) {
+        _clearAllDialogsAndStates();
         await prefs.remove('has_pending_approval');
       }
-
-      if (status == "active") {
-        if (_dialogShown) _closeDialog();
-        return;
+      
+      // IMPORTANT: Reset the state
+      if (mounted) {
+        setState(() {
+          _showBusinessReportButton = true;
+        });
       }
-
-      if (status == "inactive") {
-        _isChecking = false;
-
-        if (!_dialogShown && mounted) {
-          _showExpiredDialog(
-              data["error_msg"]?.toString() ?? "Your session is inactive.");
-        }
-        return;
-      }
-    } catch (e) {
-      debugPrint("Token check error: $e");
+      
+      return;
     }
-  }
 
-  // Show attendance approval required popup
+    // Check for attendance approval required
+    if (errorMsg.toLowerCase().contains("attendance") && 
+        errorMsg.toLowerCase().contains("approval")) {
+      
+      debugPrint("🔔 ATTENDANCE APPROVAL REQUIRED DETECTED");
+      
+      // Check if we already have pending approval
+      final prefs = await SharedPreferences.getInstance();
+      final hasPendingApproval = prefs.getBool('has_pending_approval') ?? false;
+      
+      if (hasPendingApproval) {
+        // User has already submitted attendance - show waiting for approval popup
+        // Only show if not already showing
+        if (!_showingWaitingForApproval && !_showingAttendanceApproval && mounted) {
+          _stopTokenMonitor();
+          _showingWaitingForApproval = true;
+          _showWaitingForApprovalPopup();
+        }
+      } else {
+        // User hasn't submitted attendance yet - show attendance approval popup
+        if (!_showingAttendanceApproval && !_showingWaitingForApproval && mounted) {
+          _stopTokenMonitor();
+          _showingAttendanceApproval = true;
+          _showAttendanceApprovalPopup(errorMsg);
+        }
+      }
+      return;
+    }
+
+    // Handle session expired or other inactive status
+    if (status == "inactive" || hasError == true) {
+      debugPrint("❌ TOKEN INACTIVE/SESSION EXPIRED");
+      
+      _stopTokenMonitor();
+      
+      if (!_dialogShown && mounted && !_showingAttendanceApproval && !_showingWaitingForApproval) {
+        _showExpiredDialog(errorMsg.isNotEmpty ? errorMsg : "Your session has expired.");
+      }
+      return;
+    }
+
+  } catch (e) {
+    debugPrint("❌ Token check error: $e");
+  }
+}
+Future<void> _reloadTokenFromStorage() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final savedToken = prefs.getString('token');
+    
+    if (savedToken != null && savedToken.isNotEmpty) {
+      setState(() {
+        userToken = savedToken;
+      });
+      debugPrint("✅ Token reloaded from storage");
+    } else {
+      debugPrint("⚠️ No token found in storage");
+    }
+  } catch (e) {
+    debugPrint("❌ Error reloading token: $e");
+  }
+}
   void _showAttendanceApprovalPopup(String message) {
     final ctx = navigatorKey.currentContext;
     if (ctx == null) return;
 
+    _dialogShown = true;
+    
     showDialog(
       context: ctx,
       barrierDismissible: false,
@@ -912,6 +1115,8 @@ Future<void> _checkUserRole() async {
           actions: [
             TextButton(
               onPressed: () {
+                _dialogShown = false;
+                _showingAttendanceApproval = false;
                 Navigator.of(dCtx, rootNavigator: true).pop();
                 _handleLogout();
               },
@@ -925,7 +1130,14 @@ Future<void> _checkUserRole() async {
             ),
             ElevatedButton(
               onPressed: () {
+                _dialogShown = false;
+                _showingAttendanceApproval = false;
                 Navigator.of(dCtx, rootNavigator: true).pop();
+                
+                // Mark that we have pending approval
+                _markPendingApproval();
+                
+                // Navigate to attendance screen
                 _navigateToAttendanceScreen();
               },
               style: ElevatedButton.styleFrom(
@@ -945,129 +1157,318 @@ Future<void> _checkUserRole() async {
       ),
     );
   }
-
-  // Show waiting for approval popup (after returning from attendance)
   void _showWaitingForApprovalPopup() {
-    final ctx = navigatorKey.currentContext;
-    if (ctx == null) return;
+  final ctx = navigatorKey.currentContext;
+  if (ctx == null) return;
 
-    showDialog(
-      context: ctx,
-      barrierDismissible: false,
-      builder: (dCtx) => WillPopScope(
+  _dialogShown = true;
+  _showingWaitingForApproval = true;
+  
+  // Track if refresh is in progress to prevent multiple clicks
+  bool isRefreshing = false;
+  
+  showDialog(
+    context: ctx,
+    barrierDismissible: false,
+    builder: (dCtx) {
+      return WillPopScope(
         onWillPop: () async => false,
-        child: AlertDialog(
-          title: Text(
-            "Attendance Submitted",
-            style: GoogleFonts.nunito(fontWeight: FontWeight.bold),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.hourglass_empty, size: 48, color: Colors.orange),
-              SizedBox(height: 16),
-              Text(
-                "Wait for Admin Approval",
-                style: GoogleFonts.nunito(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-                textAlign: TextAlign.center,
+        child: StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              title: Text(
+                "Attendance Submitted",
+                style: GoogleFonts.nunito(fontWeight: FontWeight.bold),
               ),
-              SizedBox(height: 8),
-              Text(
-                "Your attendance has been submitted successfully. Please wait for admin approval to continue using the app.",
-                style: GoogleFonts.nunito(
-                  fontSize: 14,
-                  color: Colors.grey[600],
-                ),
-                textAlign: TextAlign.center,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isRefreshing)
+                    const Column(
+                      children: [
+                        CircularProgressIndicator(color: Colors.orange),
+                        SizedBox(height: 16),
+                        Text(
+                          "Checking status...",
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.grey,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    )
+                  else
+                    Column(
+                      children: [
+                        Icon(Icons.hourglass_empty, size: 48, color: Colors.orange),
+                        SizedBox(height: 16),
+                        Text(
+                          "Wait for Admin Approval",
+                          style: GoogleFonts.nunito(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        SizedBox(height: 8),
+                        Text(
+                          "Your attendance has been submitted successfully. Please wait for admin approval to continue using the app.",
+                          style: GoogleFonts.nunito(
+                            fontSize: 14,
+                            color: Colors.grey[600],
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                ],
               ),
-            ],
-          ),
-          // actions: [
-          //   ElevatedButton(
-          //     onPressed: () {
-          //       Navigator.of(dCtx, rootNavigator: true).pop();
-          //       setState(() {
-          //         _showApprovalPopup = false;
-          //       });
-                
-          //       // Mark that we have pending approval
-          //       _markPendingApproval();
-                
-          //       // Continue with normal dashboard flow
-          //       _startTokenMonitor();
-          //     },
-          //     style: ElevatedButton.styleFrom(
-          //       backgroundColor: const Color(0xff1A237E),
-          //       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          //     ),
-          //     child: Text(
-          //       "OK",
-          //       style: GoogleFonts.nunito(
-          //         color: Colors.white,
-          //         fontWeight: FontWeight.bold,
-          //       ),
-          //     ),
-          //   ),
-          // ],
+              actions: [
+                if (!isRefreshing) ...[
+                  TextButton(
+                    onPressed: () async {
+                      // Set refreshing state
+                      setState(() {
+                        isRefreshing = true;
+                      });
+                      
+                      // Call token check API directly
+                      await _performTokenCheck();
+                      
+                      // Reset refreshing state after a delay
+                      Future.delayed(const Duration(seconds: 1), () {
+                        if (mounted) {
+                          setState(() {
+                            isRefreshing = false;
+                          });
+                        }
+                      });
+                    },
+                    child: Text(
+                      "Refresh",
+                      style: GoogleFonts.nunito(
+                        color: Colors.blue,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      _dialogShown = false;
+                      _showingWaitingForApproval = false;
+                      Navigator.of(dCtx, rootNavigator: true).pop();
+                      _handleLogout();
+                    },
+                    child: Text(
+                      "Logout",
+                      style: GoogleFonts.nunito(
+                        color: Colors.red,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
+}
 
-  // Mark that we have pending approval in shared preferences
+// New method to perform token check without closing dialog
+Future<void> _performTokenCheck() async {
+  try {
+    final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
+
+    final String effectiveUid = uid.isNotEmpty ? uid : widget.uid;
+    final String effectiveDeviceId = deviceId.isNotEmpty ? deviceId : "12345";
+
+    final body = {
+      "type": "4",
+      "token": userToken,
+      "device_id": effectiveDeviceId,
+      "lt": lt,
+      "ln": ln,
+      "cid": userCid,
+      "uid": effectiveUid,
+    };
+
+    debugPrint("🔄 MANUAL TOKEN CHECK FROM POPUP ===> $body");
+
+    final response = await http.post(url, body: body).timeout(const Duration(seconds: 30));
+    
+    if (response.statusCode != 200) {
+      debugPrint("❌ HTTP ERROR: ${response.statusCode}");
+      return;
+    }
+
+    final data = jsonDecode(response.body);
+    debugPrint("🔄 MANUAL TOKEN CHECK RESPONSE ===> $data");
+
+    final bool hasError = data["error"] == true;
+    final String status = (data["status"] ?? "").toString().toLowerCase();
+    final String errorMsg = (data["error_msg"] ?? "").toString();
+
+    debugPrint("📊 Manual Token Check Result - Error: $hasError, Status: $status, ErrorMsg: $errorMsg");
+
+    // If token is active, close the popup and clear states
+    if (status == "active") {
+      debugPrint("✅ Token is ACTIVE - Closing popup");
+      
+      // Clear pending approval flag
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('has_pending_approval');
+      
+      // Reset state
+      _showingWaitingForApproval = false;
+      _dialogShown = false;
+      
+      // Close the dialog
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null && Navigator.of(ctx, rootNavigator: true).canPop()) {
+        Navigator.of(ctx, rootNavigator: true).pop();
+      }
+      
+      // Reset the business report button
+      if (mounted) {
+        setState(() {
+          _showBusinessReportButton = true;
+        });
+      }
+    } else if (errorMsg.toLowerCase().contains("attendance") && 
+               errorMsg.toLowerCase().contains("approval")) {
+      // Still waiting for approval - popup stays open
+      debugPrint("⏳ Still waiting for approval");
+      
+      // Check if we need to show a snackbar message
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null && mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(
+          SnackBar(
+            content: Text("Still waiting for admin approval"),
+            duration: Duration(seconds: 2),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    } else {
+      // Other error - popup stays open but show message
+      debugPrint("⚠️ Other error detected");
+      
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null && mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(
+          SnackBar(
+            content: Text("Status: $errorMsg"),
+            duration: Duration(seconds: 2),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    }
+  } catch (e) {
+    debugPrint("❌ Manual token check error: $e");
+    
+    final ctx = navigatorKey.currentContext;
+    if (ctx != null && mounted) {
+      ScaffoldMessenger.of(ctx).showSnackBar(
+        SnackBar(
+          content: Text("Error checking status: $e"),
+          duration: Duration(seconds: 2),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+}
+void _restartTokenMonitoring() {
+  // Clear any existing timers
+  _tokenCheckTimer?.cancel();
+  
+  // Reset dialog states
+  _showingAttendanceApproval = false;
+  _showingWaitingForApproval = false;
+  _dialogShown = false;
+  
+  // Wait a moment then restart monitoring
+  Future.delayed(const Duration(milliseconds: 500), () {
+    if (mounted) {
+      _startTokenMonitor();
+    }
+  });
+}
   Future<void> _markPendingApproval() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('has_pending_approval', true);
   }
+void _navigateToAttendanceScreen() {
+  final ctx = navigatorKey.currentContext;
+  if (ctx == null) return;
 
-  // Navigate to attendance screen
-  void _navigateToAttendanceScreen() {
-    final ctx = navigatorKey.currentContext;
-    if (ctx == null) return;
+  debugPrint("🚀 NAVIGATING TO ATTENDANCE SCREEN");
 
-    debugPrint("🚀 NAVIGATING TO ATTENDANCE SCREEN");
+  // Clear dialog states before navigation
+  _clearAllDialogsAndStates();
 
-    // Stop token monitoring during attendance
-    _isChecking = false;
+  // Stop token monitoring
+  _stopTokenMonitor();
 
-    // Hide the business report button when going to attendance
-    if (mounted) {
-      setState(() {
-        _showBusinessReportButton = false;
-      });
-    }
-
-    Navigator.of(ctx, rootNavigator: true).pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (_) => Attendance(),
-      ),
-      (route) => false, // Remove all previous routes
-    ).then((value) {
-      // When returning from attendance screen, reset flags and restart monitoring
-      if (mounted) {
-        setState(() {
-          _attendanceApprovalRequired = false;
-          _redirectingToAttendance = false;
-          // Show the button again when returning to dashboard
-          _showBusinessReportButton = true;
-        });
-      }
-      
-      // Check if we need to show approval popup after returning from attendance
-      _checkPendingApproval();
-      
-      // Restart token monitor after a delay
-      Future.delayed(const Duration(seconds: 2), () {
-        if (mounted) {
-          _startTokenMonitor();
-        }
-      });
+  if (mounted) {
+    setState(() {
+      _showBusinessReportButton = false;
+      _redirectingToAttendance = true;
     });
   }
 
+  // Pass ALL required parameters including the token
+  Navigator.of(ctx, rootNavigator: true).pushAndRemoveUntil(
+    MaterialPageRoute(
+      builder: (_) => Attendance(
+        token: userToken,
+        uid: uid,
+        cid: userCid,
+        name: userName,
+        mobile: userMobile,
+      ),
+    ),
+    (route) => false,
+  ).then((value) {
+    if (mounted) {
+      setState(() {
+        _redirectingToAttendance = false;
+        _showBusinessReportButton = true;
+      });
+    }
+    
+    // Mark that we have pending approval
+    _markPendingApproval();
+    
+    // Restart token monitoring after returning from attendance
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) {
+        _startTokenMonitor();
+      }
+    });
+  });
+}
+void _clearAllDialogsAndStates() {
+  _dialogShown = false;
+  _showingAttendanceApproval = false;
+  _showingWaitingForApproval = false;
+  
+  // Close any open dialogs
+  final ctx = navigatorKey.currentContext;
+  if (ctx != null && Navigator.of(ctx, rootNavigator: true).canPop()) {
+    try {
+      Navigator.of(ctx, rootNavigator: true).pop();
+    } catch (e) {
+      debugPrint("Error closing dialog: $e");
+    }
+  }
+}
   void _showExpiredDialog(String msg) {
     final ctx = navigatorKey.currentContext;
     if (ctx == null) return;
@@ -1092,10 +1493,12 @@ Future<void> _checkUserRole() async {
               onPressed: () {
                 Navigator.of(dCtx, rootNavigator: true).pop();
                 _dialogShown = false;
-                _isChecking = false;
-                Future.delayed(const Duration(seconds: 1), () {
-                  refreshTokenCheck();
-                });
+                
+                // Restart token monitoring
+                _startTokenMonitor();
+                
+                // Manually trigger a token check
+                _checkTokenStatus();
               },
               child: Text(
                 "Refresh",
@@ -1107,7 +1510,7 @@ Future<void> _checkUserRole() async {
             ),
             TextButton(
               onPressed: () async {
-                _isChecking = false;
+                _stopTokenMonitor();
                 _dialogShown = false;
                 Navigator.of(dCtx, rootNavigator: true).pop();
                 await _logoutAndRedirect();
@@ -1126,13 +1529,6 @@ Future<void> _checkUserRole() async {
     );
   }
 
-  void refreshTokenCheck() {
-    if (!_isChecking) {
-      _isChecking = true;
-      _monitorLoop();
-    }
-  }
-
   void _closeDialog() {
     final ctx = navigatorKey.currentContext;
     if (ctx == null) return;
@@ -1144,11 +1540,13 @@ Future<void> _checkUserRole() async {
     } catch (_) {}
 
     _dialogShown = false;
+    _showingAttendanceApproval = false;
+    _showingWaitingForApproval = false;
   }
 
   Future<void> _logoutAndRedirect() async {
     try {
-      _isChecking = false;
+      _stopTokenMonitor();
       await storage.deleteAll();
 
       final prefs = await SharedPreferences.getInstance();
@@ -1192,18 +1590,11 @@ Future<void> _checkUserRole() async {
     );
   }
 
-  @override
-  void dispose() {
-    _isChecking = false;
-    super.dispose();
-  }
-
   // -------------------------
   // BUILD UI
   // -------------------------
   @override
   Widget build(BuildContext context) {
-    // Show loading indicator if redirecting to attendance
     if (_redirectingToAttendance) {
       return Scaffold(
         backgroundColor: const Color(0xff1A237E),
@@ -1275,26 +1666,28 @@ Future<void> _checkUserRole() async {
                   onPressed: _refreshDashboard,
                   tooltip: "Refresh Dashboard",
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 15),
-                  child: GestureDetector(
-                    onTap: () {
-                      _safeSetShowProfileMenu(!showProfileMenu);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: primaryColor,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.person,
-                        color: Colors.white,
-                        size: 22,
+                // Only show company switch icon if we have companies
+                if (_companies.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 15),
+                    child: GestureDetector(
+                      onTap: () {
+                        _safeSetShowProfileMenu(!showProfileMenu);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: primaryColor,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.business,
+                          color: Colors.white,
+                          size: 22,
+                        ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
             body: SingleChildScrollView(
@@ -1364,30 +1757,33 @@ Future<void> _checkUserRole() async {
                       crossAxisSpacing: 10,
                       mainAxisSpacing: 10,
                       children: [
-                        GestureDetector(
-                          onTap: () {
-                            _showBottomSheetSafe(
-                              ChitDetailsBottomPopup(
-                                userToken: userToken,
-                                deviceId: deviceId,
-                                lt: lt,
-                                ln: ln,
-                                cid: userCid,
-                                uid: uid,
-                                onDataUpdated: _loadDashboardData,
-                              ),
-                            );
-                          },
-                          child: _isLoadingDashboardData
-                              ? _loadingCard("Chit Receipt")
-                              : gradientCard(
-                                  "Chit Receipt",
-                                  _formatAmount(_chitTotalAmount),
-                                  ["#262EBE", "#262EBE"],
-                                  count: _chitReceiptCount,
-                                  showArrow: true,
-                                ),
-                        ),
+                        // GestureDetector(
+                        //   onTap: () {
+                        //     _showBottomSheetSafe(
+                        //       ChitDetailsBottomPopup(
+                        //         userToken: userToken,
+                        //         deviceId: deviceId,
+                        //         lt: lt,
+                        //         ln: ln,
+                        //         cid: userCid,
+                        //         uid: uid,
+                        //         onDataUpdated: _loadDashboardData,
+                        //       ),
+                        //     );
+                        //   },
+                        //   child: _isLoadingDashboardData
+                        //       ? _loadingCard("Chit Receipt")
+                        //       : gradientCard(
+                        //           "Chit Receipt",
+                        //           _formatAmount(_chitTotalAmount),
+                        //           ["#262EBE", "#262EBE"],
+                        //           count: _chitReceiptCount,
+                        //           showArrow: true,
+                        //         ),
+                        // ),
+                       
+                       
+                       
                         GestureDetector(
                           onTap: () {
                             _showBottomSheetSafe(
@@ -1437,15 +1833,15 @@ Future<void> _checkUserRole() async {
                                   showArrow: true,
                                 ),
                         ),
-                        _isLoadingDashboardData
-                            ? _loadingCard("Total Receipt")
-                            : solidCard(
-                                "Total Receipt",
-                                _formatAmount(_totalReceiptAmount),
-                                const Color(0xff3DA444),
-                                count: _totalReceiptCount,
-                                showArrow: false,
-                              ),
+                        // _isLoadingDashboardData
+                        //     ? _loadingCard("Total Receipt")
+                        //     : solidCard(
+                        //         "Total Receipt",
+                        //         _formatAmount(_totalReceiptAmount),
+                        //         const Color(0xff3DA444),
+                        //         count: _totalReceiptCount,
+                        //         showArrow: false,
+                        //       ),
                       ],
                     ),
                     const SizedBox(height: 40),
@@ -1464,7 +1860,6 @@ Future<void> _checkUserRole() async {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            // Only show the button when _showBusinessReportButton is true
                             if (_showBusinessReportButton)
                               GestureDetector(
                                 onTap: () {
@@ -1607,60 +2002,171 @@ Future<void> _checkUserRole() async {
                           ),
                         );
                       }),
-                      const SizedBox(height: 40),
-                    ],
-                    
-                    // COLLECTION REPORT SECTION - CONDITIONAL BASED ON ROLE
-                    if (_showBusinessReports) ...[
-                      Text(
-                        "Collection Report",
-                        style: GoogleFonts.nunito(
-                            fontSize: 16, fontWeight: FontWeight.w700),
+                      SizedBox(height: 20),
+                      // BRANCH REPORT SECTION
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              "Branch Report",
+                              style: GoogleFonts.nunito(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (_branchReportData.isNotEmpty)
+                              GestureDetector(
+                                onTap: () {
+                                  _showBottomSheetSafe(
+                                    BranchReportBottomPopup(
+                                      userToken: userToken,
+                                      deviceId: deviceId,
+                                      lt: lt,
+                                      ln: ln,
+                                      cid: userCid,
+                                      uid: uid,
+                                    ),
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xff1A237E),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text(
+                                    "View Details",
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 10),
+                      
+                      // BRANCH REPORT CHART
                       Builder(builder: (context) {
                         final screenW = MediaQuery.of(context).size.width;
                         final chartWidth = screenW - 40;
+                        const chartHeight = 213.0;
 
-                        return Container(
-                          width: chartWidth,
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                                color: const Color(0xC0C0C0), width: 0.5),
-                          ),
-                          child: Column(
-                            children: [
-                              _barRow("Branch 1", 0.7),
-                              const SizedBox(height: 16),
-                              _barRow("Branch 2", 0.85),
-                              const SizedBox(height: 16),
-                              _barRow("Branch 3", 0.45),
-                              const SizedBox(height: 20),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: const [
-                                  Text("0", style: TextStyle(fontSize: 13)),
-                                  Text("5k", style: TextStyle(fontSize: 13)),
-                                  Text("10k", style: TextStyle(fontSize: 13)),
-                                  Text("20k", style: TextStyle(fontSize: 13)),
-                                  Text("30k", style: TextStyle(fontSize: 13)),
+                        return GestureDetector(
+                          onTap: () {
+                            if (_branchReportData.isNotEmpty) {
+                              _showBottomSheetSafe(
+                                BranchReportBottomPopup(
+                                  userToken: userToken,
+                                  deviceId: deviceId,
+                                  lt: lt,
+                                  ln: ln,
+                                  cid: userCid,
+                                  uid: uid,
+                                ),
+                              );
+                            }
+                          },
+                          child: Container(
+                            width: chartWidth,
+                            height: chartHeight,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: const Color(0xFFC0C0C0),
+                                width: 0.5,
+                              ),
+                              gradient: const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Color(0xffB8E1FF),
+                                  Color(0xff6EB5FF),
+                                  Color(0xff1A237E),
                                 ],
                               ),
-                            ],
+                            ),
+                            child: _isLoadingBranchReport
+                                ? const Center(
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        CircularProgressIndicator(color: Colors.white),
+                                        SizedBox(height: 8),
+                                        Text(
+                                          "Loading Branch Report...",
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : _branchReportError.isNotEmpty
+                                    ? Center(
+                                        child: Column(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            const Icon(Icons.error_outline, color: Colors.white, size: 40),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              "Failed to load data",
+                                              style: TextStyle(
+                                                color: Colors.white.withOpacity(0.9),
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                              textAlign: TextAlign.center,
+                                            ),
+                                          ],
+                                        ),
+                                      )
+                                    : _branchReportData.isEmpty
+                                        ? const Center(
+                                            child: Column(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Icon(Icons.business, size: 40, color: Colors.white),
+                                                SizedBox(height: 8),
+                                                Text(
+                                                  "No Branch Data Available",
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          )
+                                        : Padding(
+                                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                                            child: BranchReportChart(
+                                              data: _branchReportData,
+                                              chartHeight: chartHeight,
+                                            ),
+                                          ),
                           ),
                         );
                       }),
                       const SizedBox(height: 40),
                     ],
+                    
+                 
                   ],
                 ),
               ),
             ),
           ),
-          if (showProfileMenu) ...[
+          // Company switcher dropdown - only show if we have companies
+          if (showProfileMenu && _companies.isNotEmpty) ...[
             Positioned.fill(
               child: GestureDetector(
                 onTap: () => _safeSetShowProfileMenu(false),
@@ -2006,7 +2512,6 @@ class BusinessReportChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Filter out agents with zero combined_total and sort by amount
     final filteredAgents = data.where((agent) {
       final total = agent["combined_total"] ?? 0;
       return total > 0;
@@ -2018,7 +2523,6 @@ class BusinessReportChart extends StatelessWidget {
       return totalB.compareTo(totalA);
     });
 
-    // Take top agents for better visualization
     final topAgents = filteredAgents.take(6).toList();
 
     if (topAgents.isEmpty) {
@@ -2029,7 +2533,7 @@ class BusinessReportChart extends StatelessWidget {
             Icon(Icons.bar_chart, size: 40, color: Colors.white),
             SizedBox(height: 8),
             Text(
-              "No Business Data",
+              "No Business Data Available",
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 16,
@@ -2041,12 +2545,10 @@ class BusinessReportChart extends StatelessWidget {
       );
     }
 
-    // Find maximum value for scaling
     final maxAmount = topAgents.map((agent) => agent["combined_total"] ?? 0).reduce((a, b) => a > b ? a : b);
 
     return Column(
       children: [
-        // Chart Title
         const Text(
           "Agent Performance",
           style: TextStyle(
@@ -2057,7 +2559,6 @@ class BusinessReportChart extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         
-        // Chart bars
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -2071,7 +2572,6 @@ class BusinessReportChart extends StatelessWidget {
                   margin: const EdgeInsets.symmetric(horizontal: 4),
                   child: Column(
                     children: [
-                      // Bar
                       Expanded(
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 4),
@@ -2098,7 +2598,6 @@ class BusinessReportChart extends StatelessWidget {
                         ),
                       ),
 
-                      // Amount label
                       Text(
                         _formatCompactNumber(amount),
                         style: const TextStyle(
@@ -2110,7 +2609,6 @@ class BusinessReportChart extends StatelessWidget {
                         maxLines: 1,
                       ),
 
-                      // Agent name
                       const SizedBox(height: 4),
                       Text(
                         _abbreviateName(agentName),
@@ -2131,7 +2629,6 @@ class BusinessReportChart extends StatelessWidget {
           ),
         ),
 
-        // X-axis line
         Container(
           height: 1,
           color: Colors.white.withOpacity(0.3),
@@ -2155,850 +2652,179 @@ class BusinessReportChart extends StatelessWidget {
   String _abbreviateName(String name) {
     if (name.length <= 8) return name;
     
-    // Try to abbreviate common patterns
     final words = name.split(' ');
     if (words.length > 1) {
       return words.map((word) => word.isNotEmpty ? word[0] : '').join();
     }
     
-    // Return first 6 characters for long single words
     return name.length > 6 ? '${name.substring(0, 6)}.' : name;
   }
 }
 
 // ===============================================================
-// UPDATED CHIT DETAILS BOTTOM POPUP
+// BRANCH REPORT CHART WIDGET
 // ===============================================================
-class ChitDetailsBottomPopup extends StatefulWidget {
-  final String userToken;
-  final String deviceId;
-  final String lt;
-  final String ln;
-  final String cid;
-  final String uid;
-  final VoidCallback? onDataUpdated;
+class BranchReportChart extends StatelessWidget {
+  final List<dynamic> data;
+  final double chartHeight;
 
-  const ChitDetailsBottomPopup({
+  const BranchReportChart({
     super.key,
-    required this.userToken,
-    required this.deviceId,
-    required this.lt,
-    required this.ln,
-    required this.cid,
-    required this.uid,
-    this.onDataUpdated,
+    required this.data,
+    required this.chartHeight,
   });
 
   @override
-  State<ChitDetailsBottomPopup> createState() => _ChitDetailsBottomPopupState();
-}
-
-class _ChitDetailsBottomPopupState extends State<ChitDetailsBottomPopup> {
-  late Future<Map<String, dynamic>> _chitDataFuture;
-  bool _isLoading = true;
-  String _errorMessage = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _chitDataFuture = _fetchChitData();
-  }
-
-  Future<Map<String, dynamic>> _fetchChitData() async {
-    try {
-      if (mounted) {
-        setState(() {
-          _isLoading = true;
-          _errorMessage = '';
-        });
-      }
-
-      final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
-
-      final now = DateTime.now();
-      final todayDate =
-          "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
-
-      final body = {
-        "type": "106",
-        "lt": widget.lt,
-        "ln": widget.ln,
-        "device_id": widget.deviceId,
-        "cid": widget.cid,
-        "uid": widget.uid,
-        "date": todayDate,
-      };
-
-      debugPrint("CHIT RECEIPT API CALL ===> $body");
-
-      final response = await http.post(url, body: body);
-
-      if (response.statusCode != 200) {
-        throw Exception("HTTP ${response.statusCode}: ${response.body}");
-      }
-
-      final data = jsonDecode(response.body);
-      debugPrint("CHIT RECEIPT RESPONSE ===> $data");
-
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-
-      if (data["status"] == true) {
-        final int totalAmount = (data["total_amount"] is int)
-            ? data["total_amount"]
-            : int.tryParse((data["total_amount"] ?? "0").toString()) ?? 0;
-
-        return {
-          "success": true,
-          "total_amount": totalAmount,
-          "data": data["data"] ?? [],
-          "message": data["message"] ?? "Data fetched successfully",
-        };
-      } else {
-        final int totalAmount = (data["total_amount"] is int)
-            ? data["total_amount"]
-            : int.tryParse((data["total_amount"] ?? "0").toString()) ?? 0;
-
-        return {
-          "success": true,
-          "total_amount": totalAmount,
-          "data": data["data"] ?? [],
-          "message": data["error_msg"] ?? data["message"] ?? "Data available",
-        };
-      }
-    } catch (e) {
-      debugPrint("Chit receipt API error: $e");
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = e.toString();
-        });
-      }
-      return {
-        "success": false,
-        "message": "Network error: $e",
-        "total_amount": 0,
-        "data": [],
-      };
-    }
-  }
-
-  void _refreshData() {
-    if (mounted) {
-      setState(() {
-        _chitDataFuture = _fetchChitData();
-      });
-    }
-  }
-
-  void _onPopupClosed() {
-    if (widget.onDataUpdated != null) {
-      widget.onDataUpdated!();
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.9,
-      decoration: const BoxDecoration(
-        color: Color(0xffF3F3F3),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      padding:
-          const EdgeInsets.only(top: 12, left: 16, right: 16, bottom: 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 40,
-            height: 5,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade400,
-              borderRadius: BorderRadius.circular(2.5),
+    final sortedData = List.from(data);
+    sortedData.sort((a, b) {
+      final amountA = a["total_amount"] ?? 0;
+      final amountB = b["total_amount"] ?? 0;
+      return amountB.compareTo(amountA);
+    });
+
+    final topBranches = sortedData.take(5).toList();
+
+    if (topBranches.isEmpty) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.business, size: 40, color: Colors.white),
+            SizedBox(height: 8),
+            Text(
+              "No Branch Data Available",
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
             ),
+          ],
+        ),
+      );
+    }
+
+    final maxAmount = topBranches.map((branch) => branch["total_amount"] ?? 0).reduce((a, b) => a > b ? a : b);
+
+    return Column(
+      children: [
+        const Text(
+          "Branch Performance",
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  "Chit Details",
-                  style: TextStyle(
-                    color: Color(0xff1A29C7),
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              IconButton(
-                onPressed: _refreshData,
-                icon: const Icon(Icons.refresh, color: Color(0xff1A29C7)),
-                tooltip: "Refresh",
-              ),
-              GestureDetector(
-                onTap: () {
-                  _onPopupClosed();
-                  if (Navigator.of(context).canPop()) Navigator.pop(context);
-                },
-                child: const Icon(Icons.close, color: Colors.grey),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (_isLoading)
-            const Expanded(
-              child: Center(
-                child: CircularProgressIndicator(color: Color(0xff1A29C7)),
-              ),
-            )
-          else if (_errorMessage.isNotEmpty)
-            Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      "Error: $_errorMessage",
-                      style: const TextStyle(color: Colors.red),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 10),
-                    ElevatedButton(
-                      onPressed: _refreshData,
-                      child: const Text("Retry"),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else
-            FutureBuilder<Map<String, dynamic>>(
-              future: _chitDataFuture,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Expanded(
-                    child: Center(
-                      child: CircularProgressIndicator(color: Color(0xff1A29C7)),
-                    ),
-                  );
-                }
+        ),
+        const SizedBox(height: 8),
+        
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: topBranches.map((branch) {
+              final branchName = branch["bname"]?.toString() ?? "Branch ${branch["bid"]}";
+              final amount = branch["total_amount"] ?? 0;
+              final percentage = maxAmount > 0 ? (amount / maxAmount) : 0;
 
-                if (snapshot.hasError) {
-                  return Expanded(
-                    child: Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            "Error: ${snapshot.error}",
-                            style: const TextStyle(color: Colors.red),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 10),
-                          ElevatedButton(
-                            onPressed: _refreshData,
-                            child: const Text("Retry"),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
-
-                final data = snapshot.data!;
-                final List<dynamic> chitData = data["data"] ?? [];
-                final int totalAmount = data["total_amount"] ?? 0;
-                final String message = data["message"] ?? "";
-
-                return Expanded(
+              return Expanded(
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
                   child: Column(
                     children: [
-                      if (message.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            message,
-                            style: TextStyle(
-                              color:
-                                  data["success"] == true ? Colors.green : Colors.orange,
-                              fontWeight: FontWeight.w500,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            vertical: 12, horizontal: 10),
-                        decoration: const BoxDecoration(
-                          color: Color(0xff1A237E),
-                          borderRadius:
-                              BorderRadius.vertical(top: Radius.circular(8)),
-                        ),
-                        child: const Row(
-                          children: [
-                            Expanded(
-                                flex: 3,
-                                child: Text("Name",
-                                    style: TextStyle(color: Colors.white))),
-                            Expanded(
-                                flex: 2,
-                                child: Center(
-                                    child: Text("Chit ID",
-                                        style:
-                                            TextStyle(color: Colors.white)))),
-                            Expanded(
-                                flex: 2,
-                                child: Center(
-                                    child: Text("Amount",
-                                        style:
-                                            TextStyle(color: Colors.white)))),
-                          ],
-                        ),
-                      ),
                       Expanded(
-                        child: chitData.isEmpty
-                            ? const Center(
-                                child: Text(
-                                  "No chit data available for today",
-                                  style: TextStyle(
-                                      color: Colors.grey, fontSize: 16),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 4),
+                          child: FractionallySizedBox(
+                            heightFactor: percentage,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  begin: Alignment.bottomCenter,
+                                  end: Alignment.topCenter,
+                                  colors: [Color(0xff4A90E2), Color(0xff1A237E)],
                                 ),
-                              )
-                            : ListView(
-                                physics: const BouncingScrollPhysics(),
-                                children: [
-                                  ...chitData.map((item) => Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 14, horizontal: 10),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          border: Border(
-                                              bottom: BorderSide(
-                                                  color:
-                                                      Colors.grey.shade300)),
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              flex: 3,
-                                              child: Text(
-                                                item["name"]?.toString() ??
-                                                    "N/A",
-                                                style: const TextStyle(
-                                                    fontWeight:
-                                                        FontWeight.w500),
-                                              ),
-                                            ),
-                                            Expanded(
-                                              flex: 2,
-                                              child: Center(
-                                                child: Text(
-                                                  item["chit_id"]
-                                                          ?.toString() ??
-                                                      "N/A",
-                                                  style: const TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.w500),
-                                                ),
-                                              ),
-                                            ),
-                                            Expanded(
-                                              flex: 2,
-                                              child: Center(
-                                                child: Text(
-                                                  "${item["amount"]?.toString() ?? "0"}/-",
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w600,
-                                                    color: Color(0xff1A29C7),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      )),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        vertical: 14, horizontal: 10),
-                                    decoration: const BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.vertical(
-                                          bottom: Radius.circular(8)),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        const Text(
-                                          "Total Amount",
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 18,
-                                              color: Color(0xff1A29C7)),
-                                        ),
-                                        Text(
-                                          "$totalAmount/-",
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            color: Color(0xff1A29C7),
-                                            fontSize: 18,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.1),
+                                    blurRadius: 2,
+                                    offset: const Offset(0, 1),
                                   ),
                                 ],
                               ),
-                      ),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xffF8981D),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onPressed: () {},
-                          icon: const Icon(Icons.add, color: Colors.white),
-                          label: const Text("New Chit",
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w500)),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-// ===============================================================
-// UPDATED LOAN DETAILS POPUP
-// ===============================================================
-class LoanDetailsBottomPopup extends StatefulWidget {
-  final String userToken;
-  final String deviceId;
-  final String lt;
-  final String ln;
-  final String cid;
-  final String uid;
-  final VoidCallback? onDataUpdated;
-
-  const LoanDetailsBottomPopup({
-    super.key,
-    required this.userToken,
-    required this.deviceId,
-    required this.lt,
-    required this.ln,
-    required this.cid,
-    required this.uid,
-    this.onDataUpdated,
-  });
-
-  @override
-  State<LoanDetailsBottomPopup> createState() => _LoanDetailsBottomPopupState();
-}
-
-class _LoanDetailsBottomPopupState extends State<LoanDetailsBottomPopup> {
-  late Future<Map<String, dynamic>> _loanDataFuture;
-  bool _isLoading = true;
-  String _errorMessage = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _loanDataFuture = _fetchLoanData();
-  }
-
-  Future<Map<String, dynamic>> _fetchLoanData() async {
-    try {
-      if (mounted) {
-        setState(() {
-          _isLoading = true;
-          _errorMessage = '';
-        });
-      }
-
-      final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
-
-      final now = DateTime.now();
-      final todayDate =
-          "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
-
-      final body = {
-        "type": "107",
-        "lt": widget.lt,
-        "ln": widget.ln,
-        "device_id": widget.deviceId,
-        "cid": widget.cid,
-        "uid": widget.uid,
-        "date": todayDate,
-      };
-
-      debugPrint("LOAN RECEIPT API CALL ===> $body");
-
-      final response = await http.post(url, body: body);
-
-      if (response.statusCode != 200) {
-        throw Exception("HTTP ${response.statusCode}: ${response.body}");
-      }
-
-      final data = jsonDecode(response.body);
-      debugPrint("LOAN RECEIPT RESPONSE ===> $data");
-
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-
-      if (data["status"] == true) {
-        final int totalAmount = (data["total_amount"] is int)
-            ? data["total_amount"]
-            : int.tryParse((data["total_amount"] ?? "0").toString()) ?? 0;
-
-        return {
-          "success": true,
-          "total_amount": totalAmount,
-          "data": data["data"] ?? [],
-          "message": data["message"] ?? "Loan data fetched successfully",
-        };
-      } else {
-        final int totalAmount = (data["total_amount"] is int)
-            ? data["total_amount"]
-            : int.tryParse((data["total_amount"] ?? "0").toString()) ?? 0;
-
-        return {
-          "success": true,
-          "total_amount": totalAmount,
-          "data": data["data"] ?? [],
-          "message": data["error_msg"] ?? data["message"] ?? "Data available",
-        };
-      }
-    } catch (e) {
-      debugPrint("Loan receipt API error: $e");
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = e.toString();
-        });
-      }
-      return {
-        "success": false,
-        "message": "Network error: $e",
-        "total_amount": 0,
-        "data": [],
-      };
-    }
-  }
-
-  void _refreshData() {
-    if (mounted) {
-      setState(() {
-        _loanDataFuture = _fetchLoanData();
-      });
-    }
-  }
-
-  void _onPopupClosed() {
-    if (widget.onDataUpdated != null) {
-      widget.onDataUpdated!();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.9,
-      decoration: const BoxDecoration(
-        color: Color(0xffF3F3F3),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      padding:
-          const EdgeInsets.only(top: 12, left: 16, right: 16, bottom: 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 40,
-            height: 5,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade400,
-              borderRadius: BorderRadius.circular(2.5),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  "Loan Details",
-                  style: TextStyle(
-                    color: Color(0xff1A29C7),
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              IconButton(
-                onPressed: _refreshData,
-                icon: const Icon(Icons.refresh, color: Color(0xff1A29C7)),
-                tooltip: "Refresh",
-              ),
-              GestureDetector(
-                onTap: () {
-                  _onPopupClosed();
-                  if (Navigator.of(context).canPop()) Navigator.pop(context);
-                },
-                child: const Icon(Icons.close, color: Colors.grey),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (_isLoading)
-            const Expanded(
-              child: Center(
-                child: CircularProgressIndicator(color: Color(0xff1A29C7)),
-              ),
-            )
-          else if (_errorMessage.isNotEmpty)
-            Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      "Error: $_errorMessage",
-                      style: const TextStyle(color: Colors.red),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 10),
-                    ElevatedButton(
-                      onPressed: _refreshData,
-                      child: const Text("Retry"),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else
-            FutureBuilder<Map<String, dynamic>>(
-              future: _loanDataFuture,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Expanded(
-                    child: Center(
-                      child: CircularProgressIndicator(color: Color(0xff1A29C7)),
-                    ),
-                  );
-                }
-
-                if (snapshot.hasError) {
-                  return Expanded(
-                    child: Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            "Error: ${snapshot.error}",
-                            style: const TextStyle(color: Colors.red),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 10),
-                          ElevatedButton(
-                            onPressed: _refreshData,
-                            child: const Text("Retry"),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
-
-                final data = snapshot.data!;
-                final List<dynamic> loanData = data["data"] ?? [];
-                final int totalAmount = data["total_amount"] ?? 0;
-                final String message = data["message"] ?? "";
-
-                return Expanded(
-                  child: Column(
-                    children: [
-                      if (message.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            message,
-                            style: TextStyle(
-                              color:
-                                  data["success"] == true ? Colors.green : Colors.orange,
-                              fontWeight: FontWeight.w500,
                             ),
-                            textAlign: TextAlign.center,
                           ),
                         ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            vertical: 12, horizontal: 10),
-                        decoration: const BoxDecoration(
-                          color: Color(0xff1A237E),
-                          borderRadius:
-                              BorderRadius.vertical(top: Radius.circular(8)),
-                        ),
-                        child: const Row(
-                          children: [
-                            Expanded(
-                                flex: 3,
-                                child: Text("Name",
-                                    style: TextStyle(color: Colors.white))),
-                            Expanded(
-                                flex: 2,
-                                child: Center(
-                                    child: Text("Loan ID",
-                                        style:
-                                            TextStyle(color: Colors.white)))),
-                            Expanded(
-                                flex: 2,
-                                child: Center(
-                                    child: Text("Amount",
-                                        style:
-                                            TextStyle(color: Colors.white)))),
-                          ],
-                        ),
                       ),
-                      Expanded(
-                        child: loanData.isEmpty
-                            ? const Center(
-                                child: Text(
-                                  "No loan data available for today",
-                                  style: TextStyle(
-                                      color: Colors.grey, fontSize: 16),
-                                ),
-                              )
-                            : ListView(
-                                physics: const BouncingScrollPhysics(),
-                                children: [
-                                  ...loanData.map((item) => Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 14, horizontal: 10),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          border: Border(
-                                              bottom: BorderSide(
-                                                  color:
-                                                      Colors.grey.shade300)),
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              flex: 3,
-                                              child: Text(
-                                                item["name"]?.toString() ??
-                                                    "N/A",
-                                                style: const TextStyle(
-                                                    fontWeight:
-                                                        FontWeight.w500),
-                                              ),
-                                            ),
-                                            Expanded(
-                                              flex: 2,
-                                              child: Center(
-                                                child: Text(
-                                                  item["loan_id"]
-                                                          ?.toString() ??
-                                                      "N/A",
-                                                  style: const TextStyle(
-                                                      fontWeight:
-                                                        FontWeight.w500),
-                                                ),
-                                              ),
-                                            ),
-                                            Expanded(
-                                              flex: 2,
-                                              child: Center(
-                                                child: Text(
-                                                  "${item["amount"]?.toString() ?? "0"}/-",
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w600,
-                                                    color: Color(0xff1A29C7),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      )),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        vertical: 14, horizontal: 10),
-                                    decoration: const BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.vertical(
-                                          bottom: Radius.circular(8)),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        const Text(
-                                          "Total Amount",
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 18,
-                                              color: Color(0xff1A29C7)),
-                                        ),
-                                        Text(
-                                          "$totalAmount/-",
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            color: Color(0xff1A29C7),
-                                            fontSize: 18,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                      ),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xffF8981D),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
-                          ),
-                          onPressed: () {},
-                          icon: const Icon(Icons.add, color: Colors.white),
-                          label: const Text("New Loan",
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w500)),
+
+                      Text(
+                        _formatCompactNumber(amount),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
                         ),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                      ),
+
+                      const SizedBox(height: 4),
+                      Text(
+                        _abbreviateBranchName(branchName),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white,
+                        ),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
-                );
-              },
-            ),
-        ],
-      ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+
+        Container(
+          height: 1,
+          color: Colors.white.withOpacity(0.3),
+          margin: const EdgeInsets.only(top: 8),
+        ),
+      ],
     );
+  }
+
+  String _formatCompactNumber(int number) {
+    if (number >= 10000000) {
+      return '${(number / 10000000).toStringAsFixed(1)}Cr';
+    } else if (number >= 100000) {
+      return '${(number / 100000).toStringAsFixed(1)}L';
+    } else if (number >= 1000) {
+      return '${(number / 1000).toStringAsFixed(1)}K';
+    }
+    return number.toString();
+  }
+
+  String _abbreviateBranchName(String name) {
+    if (name.length <= 8) return name;
+    
+    final words = name.split(' ');
+    if (words.isNotEmpty) {
+      final firstWord = words[0];
+      if (firstWord.length <= 8) return firstWord;
+      return '${firstWord.substring(0, 6)}..';
+    }
+    
+    return name.length > 8 ? '${name.substring(0, 7)}..' : name;
   }
 }
 
 // ===============================================================
-// ENROLLMENT BOTTOM POPUP
+// UPDATED ENROLLMENT BOTTOM POPUP WITH DYNAMIC DATE
 // ===============================================================
 class EnrollmentBottomPopup extends StatefulWidget {
   final String userToken;
@@ -3149,6 +2975,7 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
   Future<Map<String, dynamic>> _fetchEnrollmentData() async {
     debugPrint("\n" + "="*50);
     debugPrint("🚀 STARTING ENROLLMENT API 108 CALL");
+    debugPrint("✅ FILTER DATE RANGE: $_sdate to $_edate");
     debugPrint("✅ FINAL LED ID BEING SENT: $_ledId");
     debugPrint("="*50);
     
@@ -3160,6 +2987,7 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
         });
       }
 
+      // FIXED: Added date parameter to API call
       final body = {
         "type": "108",
         "cid": widget.cid,
@@ -3167,6 +2995,7 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
         "ln": widget.ln,
         "device_id": widget.deviceId,
         "led_id": _ledId,
+      //  "date": _edate, // ADDED: Dynamic date parameter
       };
 
       debugPrint("📦 API 108 REQUEST BODY:");
@@ -3176,6 +3005,7 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
       debugPrint("   ln: ${widget.ln}");
       debugPrint("   device_id: ${widget.deviceId}");
       debugPrint("   led_id: $_ledId");
+      debugPrint("   date: $_edate"); // This is the key addition
 
       final response = await http.post(
         Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
@@ -3208,7 +3038,7 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
         });
       }
 
-      if (data["status"] == "success") {
+      if (data["status"] == "success" || data["error"] == false) {
         debugPrint("✅ API STATUS: SUCCESS");
         return {
           "success": true,
@@ -3742,6 +3572,845 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
 }
 
 // ===============================================================
+// CHIT DETAILS BOTTOM POPUP
+// ===============================================================
+class ChitDetailsBottomPopup extends StatefulWidget {
+  final String userToken;
+  final String deviceId;
+  final String lt;
+  final String ln;
+  final String cid;
+  final String uid;
+  final VoidCallback? onDataUpdated;
+
+  const ChitDetailsBottomPopup({
+    super.key,
+    required this.userToken,
+    required this.deviceId,
+    required this.lt,
+    required this.ln,
+    required this.cid,
+    required this.uid,
+    this.onDataUpdated,
+  });
+
+  @override
+  State<ChitDetailsBottomPopup> createState() => _ChitDetailsBottomPopupState();
+}
+
+class _ChitDetailsBottomPopupState extends State<ChitDetailsBottomPopup> {
+  late Future<Map<String, dynamic>> _chitDataFuture;
+  bool _isLoading = true;
+  String _errorMessage = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _chitDataFuture = _fetchChitData();
+  }
+
+  Future<Map<String, dynamic>> _fetchChitData() async {
+    try {
+      if (mounted) {
+        setState(() {
+          _isLoading = true;
+          _errorMessage = '';
+        });
+      }
+
+      final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
+
+      final now = DateTime.now();
+      final todayDate =
+          "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+
+      final body = {
+        "type": "106",
+        "lt": widget.lt,
+        "ln": widget.ln,
+        "device_id": widget.deviceId,
+        "cid": widget.cid,
+        "uid": widget.uid,
+        "date": todayDate,
+      };
+
+      debugPrint("CHIT RECEIPT API CALL ===> $body");
+
+      final response = await http.post(url, body: body);
+
+      if (response.statusCode != 200) {
+        throw Exception("HTTP ${response.statusCode}: ${response.body}");
+      }
+
+      final data = jsonDecode(response.body);
+      debugPrint("CHIT RECEIPT RESPONSE ===> $data");
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+
+      if (data["status"] == true) {
+        final int totalAmount = (data["total_amount"] is int)
+            ? data["total_amount"]
+            : int.tryParse((data["total_amount"] ?? "0").toString()) ?? 0;
+
+        return {
+          "success": true,
+          "total_amount": totalAmount,
+          "data": data["data"] ?? [],
+          "message": data["message"] ?? "Data fetched successfully",
+        };
+      } else {
+        final int totalAmount = (data["total_amount"] is int)
+            ? data["total_amount"]
+            : int.tryParse((data["total_amount"] ?? "0").toString()) ?? 0;
+
+        return {
+          "success": true,
+          "total_amount": totalAmount,
+          "data": data["data"] ?? [],
+          "message": data["error_msg"] ?? data["message"] ?? "Data available",
+        };
+      }
+    } catch (e) {
+      debugPrint("Chit receipt API error: $e");
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.toString();
+        });
+      }
+      return {
+        "success": false,
+        "message": "Network error: $e",
+        "total_amount": 0,
+        "data": [],
+      };
+    }
+  }
+
+  void _refreshData() {
+    if (mounted) {
+      setState(() {
+        _chitDataFuture = _fetchChitData();
+      });
+    }
+  }
+
+  void _onPopupClosed() {
+    if (widget.onDataUpdated != null) {
+      widget.onDataUpdated!();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.9,
+      decoration: const BoxDecoration(
+        color: Color(0xffF3F3F3),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      padding:
+          const EdgeInsets.only(top: 12, left: 16, right: 16, bottom: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 5,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade400,
+              borderRadius: BorderRadius.circular(2.5),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  "Chit Details",
+                  style: TextStyle(
+                    color: Color(0xff1A29C7),
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: _refreshData,
+                icon: const Icon(Icons.refresh, color: Color(0xff1A29C7)),
+                tooltip: "Refresh",
+              ),
+              GestureDetector(
+                onTap: () {
+                  _onPopupClosed();
+                  if (Navigator.of(context).canPop()) Navigator.pop(context);
+                },
+                child: const Icon(Icons.close, color: Colors.grey),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_isLoading)
+            const Expanded(
+              child: Center(
+                child: CircularProgressIndicator(color: Color(0xff1A29C7)),
+              ),
+            )
+          else if (_errorMessage.isNotEmpty)
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      "Error: $_errorMessage",
+                      style: const TextStyle(color: Colors.red),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton(
+                      onPressed: _refreshData,
+                      child: const Text("Retry"),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            FutureBuilder<Map<String, dynamic>>(
+              future: _chitDataFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Expanded(
+                    child: Center(
+                      child: CircularProgressIndicator(color: Color(0xff1A29C7)),
+                    ),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  return Expanded(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            "Error: ${snapshot.error}",
+                            style: const TextStyle(color: Colors.red),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 10),
+                          ElevatedButton(
+                            onPressed: _refreshData,
+                            child: const Text("Retry"),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                final data = snapshot.data!;
+                final List<dynamic> chitData = data["data"] ?? [];
+                final int totalAmount = data["total_amount"] ?? 0;
+                final String message = data["message"] ?? "";
+
+                return Expanded(
+                  child: Column(
+                    children: [
+                      if (message.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            message,
+                            style: TextStyle(
+                              color:
+                                  data["success"] == true ? Colors.green : Colors.orange,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 12, horizontal: 10),
+                        decoration: const BoxDecoration(
+                          color: Color(0xff1A237E),
+                          borderRadius:
+                              BorderRadius.vertical(top: Radius.circular(8)),
+                        ),
+                        child: const Row(
+                          children: [
+                            Expanded(
+                                flex: 3,
+                                child: Text("Name",
+                                    style: TextStyle(color: Colors.white))),
+                            Expanded(
+                                flex: 2,
+                                child: Center(
+                                    child: Text("Chit ID",
+                                        style:
+                                            TextStyle(color: Colors.white)))),
+                            Expanded(
+                                flex: 2,
+                                child: Center(
+                                    child: Text("Amount",
+                                        style:
+                                            TextStyle(color: Colors.white)))),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: chitData.isEmpty
+                            ? const Center(
+                                child: Text(
+                                  "No chit data available for today",
+                                  style: TextStyle(
+                                      color: Colors.grey, fontSize: 16),
+                                ),
+                              )
+                            : ListView(
+                                physics: const BouncingScrollPhysics(),
+                                children: [
+                                  ...chitData.map((item) => Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 14, horizontal: 10),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          border: Border(
+                                              bottom: BorderSide(
+                                                  color:
+                                                      Colors.grey.shade300)),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              flex: 3,
+                                              child: Text(
+                                                item["name"]?.toString() ??
+                                                    "N/A",
+                                                style: const TextStyle(
+                                                    fontWeight:
+                                                        FontWeight.w500),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              flex: 2,
+                                              child: Center(
+                                                child: Text(
+                                                  item["chit_id"]
+                                                          ?.toString() ??
+                                                      "N/A",
+                                                  style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w500),
+                                                ),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              flex: 2,
+                                              child: Center(
+                                                child: Text(
+                                                  "${item["amount"]?.toString() ?? "0"}/-",
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xff1A29C7),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      )),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 14, horizontal: 10),
+                                    decoration: const BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.vertical(
+                                          bottom: Radius.circular(8)),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        const Text(
+                                          "Total Amount",
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 18,
+                                              color: Color(0xff1A29C7)),
+                                        ),
+                                        Text(
+                                          "$totalAmount/-",
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xff1A29C7),
+                                            fontSize: 18,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xffF8981D),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          onPressed: () {Navigator.push(
+  context,
+  MaterialPageRoute(builder: (context) => recipt1()),
+);
+},
+                          icon: const Icon(Icons.add, color: Colors.white),
+                          label: const Text("New  Chit Recepit",
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w500)),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ===============================================================
+// LOAN DETAILS POPUP
+// ===============================================================
+class LoanDetailsBottomPopup extends StatefulWidget {
+  final String userToken;
+  final String deviceId;
+  final String lt;
+  final String ln;
+  final String cid;
+  final String uid;
+  final VoidCallback? onDataUpdated;
+
+  const LoanDetailsBottomPopup({
+    super.key,
+    required this.userToken,
+    required this.deviceId,
+    required this.lt,
+    required this.ln,
+    required this.cid,
+    required this.uid,
+    this.onDataUpdated,
+  });
+
+  @override
+  State<LoanDetailsBottomPopup> createState() => _LoanDetailsBottomPopupState();
+}
+
+class _LoanDetailsBottomPopupState extends State<LoanDetailsBottomPopup> {
+  late Future<Map<String, dynamic>> _loanDataFuture;
+  bool _isLoading = true;
+  String _errorMessage = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loanDataFuture = _fetchLoanData();
+  }
+
+  Future<Map<String, dynamic>> _fetchLoanData() async {
+    try {
+      if (mounted) {
+        setState(() {
+          _isLoading = true;
+          _errorMessage = '';
+        });
+      }
+
+      final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
+
+      final now = DateTime.now();
+      final todayDate =
+          "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+
+      final body = {
+        "type": "107",
+        "lt": widget.lt,
+        "ln": widget.ln,
+        "device_id": widget.deviceId,
+        "cid": widget.cid,
+        "uid": widget.uid,
+        "date": todayDate,
+      };
+
+      debugPrint("LOAN RECEIPT API CALL ===> $body");
+
+      final response = await http.post(url, body: body);
+
+      if (response.statusCode != 200) {
+        throw Exception("HTTP ${response.statusCode}: ${response.body}");
+      }
+
+      final data = jsonDecode(response.body);
+      debugPrint("LOAN RECEIPT RESPONSE ===> $data");
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+
+      if (data["status"] == true) {
+        final int totalAmount = (data["total_amount"] is int)
+            ? data["total_amount"]
+            : int.tryParse((data["total_amount"] ?? "0").toString()) ?? 0;
+
+        return {
+          "success": true,
+          "total_amount": totalAmount,
+          "data": data["data"] ?? [],
+          "message": data["message"] ?? "Loan data fetched successfully",
+        };
+      } else {
+        final int totalAmount = (data["total_amount"] is int)
+            ? data["total_amount"]
+            : int.tryParse((data["total_amount"] ?? "0").toString()) ?? 0;
+
+        return {
+          "success": true,
+          "total_amount": totalAmount,
+          "data": data["data"] ?? [],
+          "message": data["error_msg"] ?? data["message"] ?? "Data available",
+        };
+      }
+    } catch (e) {
+      debugPrint("Loan receipt API error: $e");
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.toString();
+        });
+      }
+      return {
+        "success": false,
+        "message": "Network error: $e",
+        "total_amount": 0,
+        "data": [],
+      };
+    }
+  }
+
+  void _refreshData() {
+    if (mounted) {
+      setState(() {
+        _loanDataFuture = _fetchLoanData();
+      });
+    }
+  }
+
+  void _onPopupClosed() {
+    if (widget.onDataUpdated != null) {
+      widget.onDataUpdated!();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.9,
+      decoration: const BoxDecoration(
+        color: Color(0xffF3F3F3),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      padding:
+          const EdgeInsets.only(top: 12, left: 16, right: 16, bottom: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 5,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade400,
+              borderRadius: BorderRadius.circular(2.5),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  "Loan Details",
+                  style: TextStyle(
+                    color: Color(0xff1A29C7),
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: _refreshData,
+                icon: const Icon(Icons.refresh, color: Color(0xff1A29C7)),
+                tooltip: "Refresh",
+              ),
+              GestureDetector(
+                onTap: () {
+                  _onPopupClosed();
+                  if (Navigator.of(context).canPop()) Navigator.pop(context);
+                },
+                child: const Icon(Icons.close, color: Colors.grey),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_isLoading)
+            const Expanded(
+              child: Center(
+                child: CircularProgressIndicator(color: Color(0xff1A29C7)),
+              ),
+            )
+          else if (_errorMessage.isNotEmpty)
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      "Error: $_errorMessage",
+                      style: const TextStyle(color: Colors.red),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton(
+                      onPressed: _refreshData,
+                      child: const Text("Retry"),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            FutureBuilder<Map<String, dynamic>>(
+              future: _loanDataFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Expanded(
+                    child: Center(
+                      child: CircularProgressIndicator(color: Color(0xff1A29C7)),
+                    ),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  return Expanded(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            "Error: ${snapshot.error}",
+                            style: const TextStyle(color: Colors.red),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 10),
+                          ElevatedButton(
+                            onPressed: _refreshData,
+                            child: const Text("Retry"),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                final data = snapshot.data!;
+                final List<dynamic> loanData = data["data"] ?? [];
+                final int totalAmount = data["total_amount"] ?? 0;
+                final String message = data["message"] ?? "";
+
+                return Expanded(
+                  child: Column(
+                    children: [
+                      if (message.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            message,
+                            style: TextStyle(
+                              color:
+                                  data["success"] == true ? Colors.green : Colors.orange,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 12, horizontal: 10),
+                        decoration: const BoxDecoration(
+                          color: Color(0xff1A237E),
+                          borderRadius:
+                              BorderRadius.vertical(top: Radius.circular(8)),
+                        ),
+                        child: const Row(
+                          children: [
+                            Expanded(
+                                flex: 3,
+                                child: Text("Name",
+                                    style: TextStyle(color: Colors.white))),
+                            Expanded(
+                                flex: 2,
+                                child: Center(
+                                    child: Text("Loan ID",
+                                        style:
+                                            TextStyle(color: Colors.white)))),
+                            Expanded(
+                                flex: 2,
+                                child: Center(
+                                    child: Text("Amount",
+                                        style:
+                                            TextStyle(color: Colors.white)))),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: loanData.isEmpty
+                            ? const Center(
+                                child: Text(
+                                  "No loan data available for today",
+                                  style: TextStyle(
+                                      color: Colors.grey, fontSize: 16),
+                                ),
+                              )
+                            : ListView(
+                                physics: const BouncingScrollPhysics(),
+                                children: [
+                                  ...loanData.map((item) => Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 14, horizontal: 10),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          border: Border(
+                                              bottom: BorderSide(
+                                                  color:
+                                                      Colors.grey.shade300)),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              flex: 3,
+                                              child: Text(
+                                                item["name"]?.toString() ??
+                                                    "N/A",
+                                                style: const TextStyle(
+                                                    fontWeight:
+                                                        FontWeight.w500),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              flex: 2,
+                                              child: Center(
+                                                child: Text(
+                                                  item["loan_id"]
+                                                          ?.toString() ??
+                                                      "N/A",
+                                                  style: const TextStyle(
+                                                      fontWeight:
+                                                        FontWeight.w500),
+                                                ),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              flex: 2,
+                                              child: Center(
+                                                child: Text(
+                                                  "${item["amount"]?.toString() ?? "0"}/-",
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xff1A29C7),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      )),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 14, horizontal: 10),
+                                    decoration: const BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.vertical(
+                                          bottom: Radius.circular(8)),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        const Text(
+                                          "Total Amount",
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 18,
+                                              color: Color(0xff1A29C7)),
+                                        ),
+                                        Text(
+                                          "$totalAmount/-",
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xff1A29C7),
+                                            fontSize: 18,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xffF8981D),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8)),
+                          ),
+                          onPressed: () {Navigator.push(
+  context,
+  MaterialPageRoute(builder: (context) => Loanrecepitscreen1()),
+);
+},
+                          icon: const Icon(Icons.add, color: Colors.white),
+                          label: const Text("New Loan Recepit",
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w500)),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ===============================================================
 // BUSINESS REPORT BOTTOM POPUP
 // ===============================================================
 class BusinessReportBottomPopup extends StatefulWidget {
@@ -3779,75 +4448,82 @@ class _BusinessReportBottomPopupState extends State<BusinessReportBottomPopup> {
     _businessReportFuture = _fetchBusinessReportData();
   }
 
-  Future<Map<String, dynamic>> _fetchBusinessReportData() async {
-    try {
-      if (mounted) {
-        setState(() {
-          _isLoading = true;
-          _errorMessage = '';
-        });
-      }
+Future<Map<String, dynamic>> _fetchBusinessReportData() async {
+  try {
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = '';
+      });
+    }
 
-      final body = {
-        "type": "115",
-        "cid": widget.cid,
-        "lt": widget.lt,
-        "ln": widget.ln,
-        "device_id": widget.deviceId,
-        "led_id": widget.ledId,
+    // --- compute today's date in yyyy-MM-dd format (device local timezone) ---
+    final today = DateTime.now();
+    final todayStr = DateFormat('yyyy-MM-dd').format(today);
+    debugPrint("📅 Fetching Business Report for date: $todayStr");
+
+    final body = {
+      "type": "115",
+      "cid": widget.cid,
+      "lt": widget.lt,
+      "ln": widget.ln,
+      "device_id": widget.deviceId,
+      "led_id": widget.ledId,
+      "date": todayStr,
+    };
+
+    debugPrint("📊 BUSINESS REPORT API 115 CALL ===> $body");
+
+    final response = await http.post(
+      Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+      body: body,
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception("HTTP ${response.statusCode}: ${response.body}");
+    }
+
+    final data = jsonDecode(response.body);
+    debugPrint("📊 BUSINESS REPORT RESPONSE ===> ${data['data']?.length ?? 0} agents");
+
+    if (mounted) {
+      setState(() {
+        _isLoading = false;
+      });
+    }
+
+    if (data["error"] == false) {
+      return {
+        "success": true,
+        "data": data["data"] ?? [],
+        "overall_total": data["overall_total"] ?? 0,
+        "message": data["message"] ?? "Business report fetched successfully",
       };
-
-      debugPrint("📊 BUSINESS REPORT API 115 CALL ===> $body");
-
-      final response = await http.post(
-        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
-        body: body,
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception("HTTP ${response.statusCode}: ${response.body}");
-      }
-
-      final data = jsonDecode(response.body);
-      debugPrint("📊 BUSINESS REPORT RESPONSE ===> ${data['data']?.length ?? 0} agents");
-
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-
-      if (data["error"] == false) {
-        return {
-          "success": true,
-          "data": data["data"] ?? [],
-          "overall_total": data["overall_total"] ?? 0,
-          "message": data["message"] ?? "Business report fetched successfully",
-        };
-      } else {
-        return {
-          "success": false,
-          "data": [],
-          "overall_total": 0,
-          "error": data["message"] ?? "Failed to fetch business report",
-        };
-      }
-    } catch (e) {
-      debugPrint("❌ Business Report API error: $e");
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = e.toString();
-        });
-      }
+    } else {
       return {
         "success": false,
         "data": [],
         "overall_total": 0,
-        "error": e.toString(),
+        "error": data["message"] ?? "Failed to fetch business report",
       };
     }
+  } catch (e) {
+    debugPrint("❌ Business Report API error: $e");
+    if (mounted) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.toString();
+      });
+    }
+    return {
+      "success": false,
+      "data": [],
+      "overall_total": 0,
+      "error": e.toString(),
+    };
   }
+}
+
 
   void _refreshData() {
     setState(() {
@@ -4193,6 +4869,486 @@ class _BusinessReportBottomPopupState extends State<BusinessReportBottomPopup> {
       return '${(number / 1000).toStringAsFixed(1)}K';
     }
     return number.toString();
+  }
+}
+
+// ===============================================================
+// BRANCH REPORT BOTTOM POPUP
+// ===============================================================
+class BranchReportBottomPopup extends StatefulWidget {
+  final String userToken;
+  final String deviceId;
+  final String lt;
+  final String ln;
+  final String cid;
+  final String uid;
+
+  const BranchReportBottomPopup({
+    super.key,
+    required this.userToken,
+    required this.deviceId,
+    required this.lt,
+    required this.ln,
+    required this.cid,
+    required this.uid,
+  });
+
+  @override
+  State<BranchReportBottomPopup> createState() => _BranchReportBottomPopupState();
+}
+
+class _BranchReportBottomPopupState extends State<BranchReportBottomPopup> {
+  late Future<Map<String, dynamic>> _branchReportFuture;
+  bool _isLoading = true;
+  String _errorMessage = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _branchReportFuture = _fetchBranchReportData();
+  }
+
+  Future<Map<String, dynamic>> _fetchBranchReportData() async {
+    try {
+      if (mounted) {
+        setState(() {
+          _isLoading = true;
+          _errorMessage = '';
+        });
+      }
+
+      final body = {
+        "type": "111",
+        "cid": widget.cid,
+        "lt": widget.lt,
+        "ln": widget.ln,
+        "device_id": widget.deviceId,
+      };
+
+      debugPrint("🏢 BRANCH REPORT API 111 CALL ===> $body");
+
+      final response = await http.post(
+        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+        body: body,
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception("HTTP ${response.statusCode}: ${response.body}");
+      }
+
+      final data = jsonDecode(response.body);
+      debugPrint("🏢 BRANCH REPORT RESPONSE ===> $data");
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+
+      if (data["success"] == true || data["error"] == false) {
+        return {
+          "success": true,
+          "data": data["data"] ?? [],
+          "cid": data["cid"] ?? widget.cid,
+          "message": "Branch report fetched successfully",
+        };
+      } else {
+        return {
+          "success": false,
+          "data": [],
+          "cid": widget.cid,
+          "error": data["message"] ?? "Failed to fetch branch report",
+        };
+      }
+    } catch (e) {
+      debugPrint("❌ Branch Report API error: $e");
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.toString();
+        });
+      }
+      return {
+        "success": false,
+        "data": [],
+        "cid": widget.cid,
+        "error": e.toString(),
+      };
+    }
+  }
+
+  void _refreshData() {
+    setState(() {
+      _branchReportFuture = _fetchBranchReportData();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.9,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  "Branch Report",
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xff1A237E),
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: _refreshData,
+                icon: const Icon(Icons.refresh, color: Color(0xff1A237E)),
+                tooltip: "Refresh",
+              ),
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close, color: Colors.grey),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          if (_isLoading)
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const CircularProgressIndicator(color: Color(0xff1A237E)),
+                    const SizedBox(height: 16),
+                    Text(
+                      "Loading Branch Report...",
+                      style: TextStyle(
+                        color: Colors.grey[600],
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (_errorMessage.isNotEmpty)
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                    const SizedBox(height: 16),
+                    Text(
+                      "Failed to Load Branch Report",
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey[700],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Text(
+                        _errorMessage,
+                        style: const TextStyle(color: Colors.red, fontSize: 12),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      onPressed: _refreshData,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xff1A237E),
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      ),
+                      child: const Text(
+                        "Try Again",
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            FutureBuilder<Map<String, dynamic>>(
+              future: _branchReportFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Expanded(
+                    child: Center(
+                      child: CircularProgressIndicator(color: Color(0xff1A237E)),
+                    ),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  return Expanded(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                          const SizedBox(height: 16),
+                          const Text(
+                            "Data Loading Error",
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.red,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            snapshot.error.toString(),
+                            style: const TextStyle(color: Colors.red, fontSize: 12),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 20),
+                          ElevatedButton(
+                            onPressed: _refreshData,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xff1A237E),
+                            ),
+                            child: const Text(
+                              "Retry",
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                final data = snapshot.data!;
+                final List<dynamic> branches = data["data"] ?? [];
+                final cid = data["cid"] ?? widget.cid;
+
+                // Sort branches by total_amount in descending order
+                final sortedBranches = List.from(branches);
+                sortedBranches.sort((a, b) {
+                  final amountA = a["total_amount"] ?? 0;
+                  final amountB = b["total_amount"] ?? 0;
+                  return amountB.compareTo(amountA);
+                });
+
+                // Calculate total amount
+                final int totalAmount = sortedBranches.fold<int>(
+                  0,
+                  (sum, branch) => sum + ((branch["total_amount"] ?? 0) as int),
+                );
+
+                return Expanded(
+                  child: Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xff1A237E),
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.1),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          children: [
+                            const Text(
+                              "Branch Summary",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              "₹${_formatNumber(totalAmount)}",
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 24,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              "${sortedBranches.length} Branches • CID: $cid",
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.8),
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      Expanded(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            children: [
+                              const Text(
+                                "Branch Performance",
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xff1A237E),
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              ...sortedBranches.map((branch) => _buildBranchCard(branch)).toList(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBranchCard(Map<String, dynamic> branch) {
+    final branchId = branch["bid"]?.toString() ?? "N/A";
+    final branchName = branch["bname"]?.toString() ?? "Branch $branchId";
+    final totalAmount = branch["total_amount"] ?? 0;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey[300]!),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 2,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // Branch ID
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: const Color(0xff1A237E),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Center(
+              child: Text(
+                branchId,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          
+          // Branch Name
+          Expanded(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  branchName,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xff1A237E),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  "Branch ID: $branchId",
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          
+          // Amount
+          Expanded(
+            flex: 2,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  "₹${_formatNumber(totalAmount)}",
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xff1A237E),
+                  ),
+                  textAlign: TextAlign.right,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _getAmountInWords(totalAmount),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Colors.grey,
+                  ),
+                  textAlign: TextAlign.right,
+                  maxLines: 2,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatNumber(int number) {
+    if (number >= 10000000) {
+      return '${(number / 10000000).toStringAsFixed(2)}Cr';
+    } else if (number >= 100000) {
+      return '${(number / 100000).toStringAsFixed(2)}L';
+    } else if (number >= 1000) {
+      return '${(number / 1000).toStringAsFixed(2)}K';
+    }
+    return number.toString();
+  }
+
+  String _getAmountInWords(int amount) {
+    if (amount >= 10000000) {
+      return '${(amount / 10000000).toStringAsFixed(2)} Crore';
+    } else if (amount >= 100000) {
+      return '${(amount / 100000).toStringAsFixed(2)} Lakh';
+    } else if (amount >= 1000) {
+      return '${(amount / 1000).toStringAsFixed(2)} Thousand';
+    }
+    return '$amount';
   }
 }
 

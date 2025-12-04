@@ -308,7 +308,7 @@ class _Loanrecepitscreen2State extends State<Loanrecepitscreen2> {
     if (index == 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !focusNode.hasFocus) {
-          focusNode.requestFocus();
+         
         }
       });
     }

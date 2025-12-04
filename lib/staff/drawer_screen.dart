@@ -12,7 +12,7 @@ import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/rootaudit.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/subscriberreport.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/tempidreport1.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/verification.dart';
-import 'package:microfinsoft_flutter/staff/menu_screens/VIEW&STATEMENT/chitstatement.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/VIEW&STATEMENT/loanstatement.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/VIEW&STATEMENT/ministatement.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/VIEW&STATEMENT/passbookcheck.dart';
 import 'package:flutter/material.dart';
@@ -618,7 +618,7 @@ class _DrawerScreenState extends State<DrawerScreen> {
                             mobile: storedMobile,
                             cid: storedCid,
                           ), section: 'HOME'),
-                          menuRow(Icons.calendar_today_outlined, 'Attendance', Attendance(), section: 'HOME'),
+                          menuRow(Icons.calendar_today_outlined, 'Attendance', Attendance(token: '', uid: '', cid: '', name: '', mobile: '',), section: 'HOME'),
                           menuRow(Icons.checklist_outlined, 'Attendance Approve', AttendanceApprove(), section: 'HOME'),
                         ],
                       ),

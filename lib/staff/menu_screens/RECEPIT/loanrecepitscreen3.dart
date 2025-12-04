@@ -36,6 +36,9 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+    FocusScope.of(context).unfocus();   // ⛔ Removes inherited number keypad
+  });
     _loadSharedPreferences().then((_) => _fetchPayTypes());
   }
 
@@ -154,6 +157,7 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
 
         if (response.statusCode == 200) {
           final data = jsonDecode(response.body);
+          print("save:$data");
           if (data['status'] == 'success') {
             _savedReceipts.add(data['receipt_data']);
           }
@@ -389,7 +393,10 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
                                 child: TextField(
                                   controller: remarksController,
                                   maxLines: 2,
+                                  autofocus: false,        
+                                
                                   enabled: !_isSaved,
+                                  keyboardType: TextInputType.multiline, 
                                   decoration: InputDecoration(
                                     border: OutlineInputBorder(
                                         borderRadius: BorderRadius.circular(8)),

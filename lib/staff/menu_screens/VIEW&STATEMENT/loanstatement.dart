@@ -76,10 +76,12 @@ class _ChitStatementScreenState extends State<ChitStatementScreen> {
           'cid': cid!,
           'type': '67',
         },
+
       );
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
+        print("autofill:$data");
         if (data['data'] != null && data['data'] is List) {
           setState(() => _allData = data['data']);
         }
@@ -273,7 +275,7 @@ class _ChitStatementScreenState extends State<ChitStatementScreen> {
           icon: const Icon(Icons.arrow_back, color: Color(0xff1A237E)),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text("Chit Statement",
+        title: Text("Loan Statement",
             style: GoogleFonts.nunito(fontSize: width * 0.05, color: const Color(0xff1A237E))),
       ),
       body: SingleChildScrollView(
@@ -298,7 +300,7 @@ class _ChitStatementScreenState extends State<ChitStatementScreen> {
               controller: _chitIdController,
               focusNode: _chitIdFocusNode,
               decoration: InputDecoration(
-                labelText: "Chit ID",
+                labelText: "Loan ID",
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
               ),
             ),
@@ -324,7 +326,7 @@ class _ChitStatementScreenState extends State<ChitStatementScreen> {
                   if (_chitIdController.text.isNotEmpty) {
                     fetchChitData(_chitIdController.text);
                   } else {
-                    setState(() => errorMessage = 'Please enter Chit ID');
+                    setState(() => errorMessage = 'Please enter Loan ID');
                   }
                 },
                 style: ElevatedButton.styleFrom(
@@ -354,7 +356,7 @@ class _ChitStatementScreenState extends State<ChitStatementScreen> {
       children: [
         Row(
           children: [
-            Text("Chit Statement",
+            Text("Loan Statement",
                 style: GoogleFonts.nunito(
                     fontSize: width * 0.045, fontWeight: FontWeight.bold, color: const Color(0xff1A237E))),
             const Spacer(),
@@ -388,7 +390,7 @@ class _ChitStatementScreenState extends State<ChitStatementScreen> {
           children: [
             _tableDetailRow("Name", info['name'] ?? 'N/A', "CD", info['cd_date'] ?? 'N/A', width),
             _tableDetailRow("Group", info['group'] ?? 'N/A', "TD", info['td_date'] ?? 'N/A', width),
-            _tableDetailRow("Chit ID", info['chit_id']?.toString() ?? 'N/A',
+            _tableDetailRow("Loan ID", info['chit_id']?.toString() ?? 'N/A',
                 "Running Balance", data['running_balance']?.toString() ?? 'N/A', width, boldRight: true),
           ],
         ),
