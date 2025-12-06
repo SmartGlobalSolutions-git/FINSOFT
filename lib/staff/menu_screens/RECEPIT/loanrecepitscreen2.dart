@@ -49,22 +49,22 @@ class _Loanrecepitscreen2State extends State<Loanrecepitscreen2> {
         _cid = (cidValue is int)
             ? cidValue.toString()
             : (cidValue is String)
-            ? cidValue
-            : '21472147';
+                ? cidValue
+                : '21472147';
 
         final ltValue = prefs.get('lt');
         _lt = (ltValue is double)
             ? ltValue.toString()
             : (ltValue is String)
-            ? ltValue
-            : '012';
+                ? ltValue
+                : '012';
 
         final lnValue = prefs.get('ln');
         _ln = (lnValue is double)
             ? lnValue.toString()
             : (lnValue is String)
-            ? lnValue
-            : '123';
+                ? lnValue
+                : '123';
 
         final deviceIdValue = prefs.get('device_id');
         _deviceId = (deviceIdValue is String) ? deviceIdValue : '7342';
@@ -94,102 +94,125 @@ class _Loanrecepitscreen2State extends State<Loanrecepitscreen2> {
     super.dispose();
   }
 
-  Future<void> _fetchData() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+ Future<void> _fetchData() async {
+  setState(() {
+    _isLoading = true;
+    _errorMessage = null;
+  });
 
-    final Map<String, dynamic> body = {
-      'type': '33',
-      'lt': _lt,
-      'ln': _ln,
-      'device_id': _deviceId,
-      'token': _token,
-      'cid': _cid,
-    };
+  final Map<String, dynamic> body = {
+    'type': '111', // Changed from '33' to '111'
+    'cid': _cid,
+    'lt': _lt,
+    'ln': _ln,
+    'device_id': _deviceId,
+  };
 
-    if (widget.searchType == 'loan_id') {
-      body['loan_id'] = widget.customerData['loan_id'].toString();
-    } else if (widget.searchType == 'name') {
-      String customerName = '';
-      if (widget.customerData.containsKey('customer_name')) {
-        customerName = widget.customerData['customer_name'].toString();
-      } else if (widget.customerData.containsKey('name')) {
-        customerName = widget.customerData['name'].toString();
-      } else {
-        setState(() {
-          _isLoading = false;
-          _errorMessage =
-          "Missing customer name in data. Keys: ${widget.customerData.keys.join(', ')}";
-        });
-        return;
-      }
-
-      if (customerName.isEmpty) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = "Customer name is empty";
-        });
-        return;
-      }
-      body['name'] = customerName;
+  // Add search parameters based on search type
+  if (widget.searchType == 'loan_id') {
+    body['loan_id'] = widget.customerData['loan_id'].toString();
+  } else if (widget.searchType == 'name') {
+    // Changed from 'customer_name' to 'name' to match loanrecepitscreen1
+    String customerName = '';
+    if (widget.customerData.containsKey('customer_name')) {
+      customerName = widget.customerData['customer_name'].toString();
+    } else if (widget.customerData.containsKey('name')) {
+      customerName = widget.customerData['name'].toString();
     } else {
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Search type not supported: ${widget.searchType}';
+        _errorMessage =
+            "Missing customer name in data. Keys: ${widget.customerData.keys.join(', ')}";
       });
       return;
     }
 
-    print('API Request Body: $body');
-
-    try {
-      final response = await http.post(
-        Uri.parse('https://chitsoft.in/wapp/api/chit_api/'),
-        body: body,
-      );
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        print('API Response: $data');
-
-        if (data['status'] == true && data['data'] != null) {
-          setState(() {
-            _loanData = data['data'];
-            _amountControllers.clear();
-            _focusNodes.clear();
-
-            for (int i = 0; i < _loanData.length; i++) {
-              final loan = _loanData[i];
-              final key = '${loan['loan_id']}_$i';
-              _amountControllers[key] = TextEditingController();
-              _focusNodes[key] = FocusNode(); // Initialize FocusNode
-            }
-          });
-        } else {
-          setState(() {
-            _errorMessage = data['message'] ?? 'NO DATA';
-          });
-        }
-      } else {
-        setState(() {
-          _errorMessage = 'Failed to load data: ${response.statusCode}';
-        });
-      }
-    } catch (e) {
-      setState(() {
-        _errorMessage = 'Error fetching data: $e';
-      });
-      print('Error fetching data: $e');
-    } finally {
+    if (customerName.isEmpty) {
       setState(() {
         _isLoading = false;
+        _errorMessage = "Customer name is empty";
       });
+      return;
     }
+    body['customer_name'] = customerName;
+  } else if (widget.searchType == 'family_name') {
+    // Add handling for family/group name search
+    String groupName = '';
+    if (widget.customerData.containsKey('family_name')) {
+      groupName = widget.customerData['family_name'].toString();
+    } else if (widget.customerData.containsKey('group_name')) {
+      groupName = widget.customerData['group_name'].toString();
+    } else {
+      setState(() {
+        _isLoading = false;
+        _errorMessage =
+            "Missing group name in data. Keys: ${widget.customerData.keys.join(', ')}";
+      });
+      return;
+    }
+
+    if (groupName.isEmpty) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = "Group name is empty";
+      });
+      return;
+    }
+    body['group_name'] = groupName;
+  } else {
+    setState(() {
+      _isLoading = false;
+      _errorMessage = 'Search type not supported: ${widget.searchType}';
+    });
+    return;
   }
 
-  @override
+  print('API Request Body: $body');
+
+  try {
+    final response = await http.post(
+      Uri.parse('https://microfinsoft.com/wapp/api/mobile/'), // Changed URL
+      body: body,
+    );
+
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      print('API Response: $data');
+
+      if (data['status'] == true && data['data'] != null) {
+        setState(() {
+          _loanData = data['data'];
+          _amountControllers.clear();
+          _focusNodes.clear();
+
+          for (int i = 0; i < _loanData.length; i++) {
+            final loan = _loanData[i];
+            final key = '${loan['loan_id']}_$i';
+            _amountControllers[key] = TextEditingController();
+            _focusNodes[key] = FocusNode(); // Initialize FocusNode
+          }
+        });
+      } else {
+        setState(() {
+          _errorMessage = data['message'] ?? 'NO DATA';
+        });
+      }
+    } else {
+      setState(() {
+        _errorMessage = 'Failed to load data: ${response.statusCode}';
+      });
+    }
+  } catch (e) {
+    setState(() {
+      _errorMessage = 'Error fetching data: $e';
+    });
+    print('Error fetching data: $e');
+  } finally {
+    setState(() {
+      _isLoading = false;
+    });
+  }
+}  @override
   Widget build(BuildContext context) {
     final height = MediaQuery.of(context).size.height;
     final width = MediaQuery.of(context).size.width;
@@ -347,7 +370,7 @@ class _Loanrecepitscreen2State extends State<Loanrecepitscreen2> {
             ),
 
             SizedBox(height: width * 0.06),
-            _labelValueRow("Name", loan['name'] ?? 'N/A'),
+            _labelValueRow("Name", loan['customer_name'] ?? 'N/A'),
             SizedBox(height: width * 0.04),
             Row(
               mainAxisAlignment: MainAxisAlignment.start,

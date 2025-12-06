@@ -20,8 +20,10 @@ class _LedgerViewState extends State<extractreport> {
 
   List<dynamic> _allData = [];
   List<dynamic> _foundCustomers = [];
+  // ignore: unused_field
   int? _selectedIndex;
 
+  // ignore: unused_field
   String _activeSearchField = '';
   bool isDataLoading = false;
   String? token;

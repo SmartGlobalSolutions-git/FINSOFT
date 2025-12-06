@@ -176,7 +176,7 @@ class _MiniStatementScreenState extends State<MiniStatementScreen> {
 
     if (chitId.isEmpty) {
       setState(() {
-        errorMessage = 'Please enter Chit ID';
+        errorMessage = 'Please enter Loan ID';
       });
       return;
     }
@@ -255,7 +255,7 @@ class _MiniStatementScreenState extends State<MiniStatementScreen> {
           });
         } else {
           setState(() {
-            errorMessage = responseData['message']?.toString() ?? 'No transactions found for this Chit ID';
+            errorMessage = responseData['message']?.toString() ?? 'No transactions found for this loan ID';
             showReport = false;
           });
         }
@@ -614,13 +614,13 @@ class _MiniStatementScreenState extends State<MiniStatementScreen> {
                                         fontSize: width * 0.03,
                                       ))),
                               Expanded(
-                                  child: Text(getReceiptNumber(tx["transId"]),
+                                  child: Text(getReceiptNumber(tx["receipt_no"]),
                                       textAlign: TextAlign.center,
                                       style: GoogleFonts.nunito(
                                         fontSize: width * 0.03,
                                       ))),
                               Expanded(
-                                  child: Text(getPaymentType(tx["p_type"]),
+                                  child: Text(getPaymentType(tx["pay_type"]),
                                       textAlign: TextAlign.center,
                                       style: GoogleFonts.nunito(
                                         fontSize: width * 0.03,
@@ -663,7 +663,7 @@ class _MiniStatementScreenState extends State<MiniStatementScreen> {
                       ),
                       SizedBox(height: height * 0.01),
                       Text(
-                        "There are no transactions for Chit ID: ${_chitIdController.text}",
+                        "There are no transactions for Loan ID: ${_chitIdController.text}",
                         textAlign: TextAlign.center,
                         style: GoogleFonts.nunito(
                           fontSize: width * 0.035,
@@ -687,7 +687,7 @@ class _MiniStatementScreenState extends State<MiniStatementScreen> {
                       ),
                       SizedBox(height: height * 0.02),
                       Text(
-                        "Enter Chit ID to View Transactions",
+                        "Enter Loan ID to View Transactions",
                         style: GoogleFonts.nunito(
                           fontSize: width * 0.04,
                           fontWeight: FontWeight.bold,
@@ -698,7 +698,7 @@ class _MiniStatementScreenState extends State<MiniStatementScreen> {
                       Padding(
                         padding: EdgeInsets.symmetric(horizontal: width * 0.1),
                         child: Text(
-                          "Enter a valid Chit ID above and click 'Get Report' to view the mini statement",
+                          "Enter a valid Loan ID above and click 'Get Report' to view the mini statement",
                           textAlign: TextAlign.center,
                           style: GoogleFonts.nunito(
                             fontSize: width * 0.035,

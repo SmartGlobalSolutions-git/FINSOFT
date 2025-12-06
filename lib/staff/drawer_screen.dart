@@ -638,10 +638,11 @@ class _DrawerScreenState extends State<DrawerScreen> {
                         title: 'VIEW & STATEMENT',
                         menuItems: [
                           menuRow(Icons.account_balance_outlined, 'Ledger View', const LedgerView(), section: 'VIEW & STATEMENT'),
-                          menuRow(Icons.text_snippet_outlined, 'Ledger Extract', const extractreport(), section: 'VIEW & STATEMENT'),
+                         // menuRow(Icons.text_snippet_outlined, 'Ledger Extract', const extractreport(), section: 'VIEW & STATEMENT'),
                           menuRow(Icons.description_outlined, 'Mini Statement', MiniStatementScreen(), section: 'VIEW & STATEMENT'),
+                          menuRow(Icons.payments_outlined, 'Loan Re-Payment Schedule', passbookcheck(), section: 'VIEW & STATEMENT'),
                           menuRow(Icons.insert_drive_file_outlined, 'Loan Statement', ChitStatementScreen(), section: 'VIEW & STATEMENT'),
-                          menuRow(Icons.payments_outlined, 'Passbook Check', passbookcheck(), section: 'VIEW & STATEMENT'),
+                          
                         ],
                       ),
 
@@ -649,7 +650,7 @@ class _DrawerScreenState extends State<DrawerScreen> {
                       _buildCollapsibleSection(
                         title: 'BALANCE',
                         menuItems: [
-                          menuRow(Icons.people_outline, 'Subscriber Balance', SubscriberBalance(), section: 'BALANCE'),
+                          menuRow(Icons.people_outline, 'Customer Balance', SubscriberBalance(), section: 'BALANCE'),
                           menuRow(Icons.account_balance_wallet_outlined, 'Loan Balance', ChitBalance(), section: 'BALANCE'),
                           menuRow(Icons.family_restroom_outlined, 'Group Balance', FamilyBalance(), section: 'BALANCE'),
                         ],
@@ -659,10 +660,17 @@ class _DrawerScreenState extends State<DrawerScreen> {
                       _buildCollapsibleSection(
                         title: 'ENROLLMENT',
                         menuItems: [
-                          menuRow(Icons.person_add_alt_outlined, 'New Subscriber', NewSubscriberScreen(), section: 'ENROLLMENT'),
-                          menuRow(Icons.qr_code_2_outlined, 'Create Temp ID / Loan ID', CreateTempIDScreen(), section: 'ENROLLMENT'),
-                          menuRow(Icons.groups_2_outlined, 'Group Assign', GroupAssignScreen(), section: 'ENROLLMENT'),
-                          menuRow(Icons.assignment_outlined, 'Enrollment', EnrollmentHomePage(), section: 'ENROLLMENT'),
+                          menuRow(Icons.person_add_alt_outlined, 'New Customer', NewSubscriberScreen(), section: 'ENROLLMENT'),
+                          // menuRow(Icons.qr_code_2_outlined, 'Create Temp ID / Loan ID', CreateTempIDScreen(), section: 'ENROLLMENT'),
+                          // menuRow(Icons.groups_2_outlined, 'Group Assign', GroupAssignScreen(), section: 'ENROLLMENT'),
+                          menuRow(Icons.assignment_outlined, 'New Loan', EnrollmentHomePage(), section: 'ENROLLMENT'),
+                        ],
+                      ),
+                       _buildCollapsibleSection(
+                        title: 'Expenses',
+                        menuItems: [
+                          menuRow(Icons.currency_exchange_outlined, 'Expenses', ExpenseScreen(), section: 'REPORTS'),
+                        
                         ],
                       ),
 
@@ -671,11 +679,11 @@ class _DrawerScreenState extends State<DrawerScreen> {
                         title: 'REPORTS',
                         menuItems: [
                           menuRow(Icons.show_chart_outlined, 'Loan Collection Report', const LoanCollectionReport(), section: 'REPORTS'),
-                          menuRow(Icons.person_search_outlined, 'Subscriber Report', const SubscriberReportScreen(), section: 'REPORTS'),
-                          menuRow(Icons.numbers_outlined, 'Temp ID Report', const TempIDReportScreen(), section: 'REPORTS'),
-                          menuRow(Icons.currency_exchange_outlined, 'Expenses', ExpenseScreen(), section: 'REPORTS'),
-                          menuRow(Icons.verified_user_outlined, 'Verification', VerificationScreen(), section: 'REPORTS'),
-                          menuRow(Icons.route_outlined, 'Root Audit', RootauditScreen(), section: 'REPORTS'),
+                          menuRow(Icons.person_search_outlined, 'Customer Report', const SubscriberReportScreen(), section: 'REPORTS'),
+                        //  menuRow(Icons.numbers_outlined, 'Temp ID Report', const TempIDReportScreen(), section: 'REPORTS'),
+                          menuRow(Icons.currency_exchange_outlined, 'Expenses Report', ExpenseScreen(), section: 'REPORTS'),
+                          menuRow(Icons.verified_user_outlined, 'Verification Report', VerificationScreen(), section: 'REPORTS'),
+                        //  menuRow(Icons.route_outlined, 'Root Audit', RootauditScreen(), section: 'REPORTS'),
                         ],
                       ),
 

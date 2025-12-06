@@ -69,9 +69,9 @@ class _ViewLoanScreenState extends State<ViewLoanScreen> {
   Map<int, String> _payTypeMap = {}; // Map for pay types
 
   // API Config
-  static const String apiUrl = 'https://chitsoft.in/wapp/api/chit_api/';
-  static const String typeLoan = '94'; // Loan receipt type
-  static const String typePay = '80'; // Pay type dropdown
+  static const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+  static const String typeLoan = '112'; // Loan receipt type
+  static const String typePay = '116'; // Pay type dropdown
 
   @override
   void initState() {
@@ -86,42 +86,48 @@ class _ViewLoanScreenState extends State<ViewLoanScreen> {
     super.dispose();
   }
 
-  Future<void> _fetchPayTypes() async {
-    try {
-      final cid = await AuthService.getCid() ?? '';
-      final lt = await AuthService.getLt() ?? '';
-      final ln = await AuthService.getLn() ?? '';
-      final deviceId = await AuthService.getDeviceId() ?? '';
-      final uid = (await AuthService.getUid())?.toString() ?? '';
+ Future<void> _fetchPayTypes() async {
+  try {
+    final cid = await AuthService.getCid() ?? '';
+    final lt = await AuthService.getLt() ?? '';
+    final ln = await AuthService.getLn() ?? '';
+    final deviceId = await AuthService.getDeviceId() ?? '';
+    final uid = (await AuthService.getUid())?.toString() ?? '';
 
-      final Map<String, String> body = {
-        'cid': cid,
-        'lt': lt,
-        'ln': ln,
-        'device_id': deviceId,
-        'uid': uid,
-        'type': typePay,
-      };
+    final Map<String, String> body = {
+      'cid': cid,
+      'lt': lt,
+      'ln': ln,
+      'device_id': deviceId,
+      'uid': uid,
+      'type': typePay, 
+    };
 
-      final response = await http.post(Uri.parse(apiUrl), body: body);
-      if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['status'] == true) {
-          List<dynamic> data = jsonResponse['data'];
-          setState(() {
-            _payTypeMap = {for (var item in data) item['id']: item['name']};
-          });
-          _fetchLoanReceipts(); // Fetch loan receipts after pay types loaded
-        } else {
-          _showErrorSnackbar('PayType Error: ${jsonResponse['message']}');
-        }
+    final response = await http.post(Uri.parse(apiUrl), body: body);
+
+    if (response.statusCode == 200) {
+      final jsonResponse = jsonDecode(response.body);
+
+      // NEW RESPONSE FORMAT CHECK
+      if (jsonResponse['error'] == false) {
+        List<dynamic> data = jsonResponse['subscriber']['data'];
+
+        setState(() {
+          _payTypeMap = { for (var item in data) item['id']: item['name'] };
+        });
+
+        _fetchLoanReceipts();
       } else {
-        _showErrorSnackbar('Server Error: ${response.statusCode}');
+        _showErrorSnackbar('PayType Error: ${jsonResponse['error_msg']}');
       }
-    } catch (e) {
-      _showErrorSnackbar('Failed to fetch pay types. Error: $e');
+    } else {
+      _showErrorSnackbar('Server Error: ${response.statusCode}');
     }
+  } catch (e) {
+    _showErrorSnackbar('Failed to fetch pay types. Error: $e');
   }
+}
+
 
   Future<void> _fetchLoanReceipts() async {
     setState(() {

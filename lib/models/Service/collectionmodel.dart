@@ -32,6 +32,7 @@ class Chit {
   };
 }
 
+
 class Receipt {
   int uid;
   int receiptNo;

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'legerview1.dart';
+import 'dart:async';
 
 class LedgerView extends StatefulWidget {
   const LedgerView({super.key});
@@ -20,6 +21,7 @@ class _LedgerViewState extends State<LedgerView> {
 
   List<dynamic> _allData = [];
   List<dynamic> _foundCustomers = [];
+  // ignore: unused_field
   int? _selectedIndex;
 
   String _activeSearchField = '';
@@ -33,6 +35,9 @@ class _LedgerViewState extends State<LedgerView> {
   final FocusNode _chitIdFocusNode = FocusNode();
   final FocusNode _nameFocusNode = FocusNode();
   final FocusNode _groupFocusNode = FocusNode();
+
+  // Timer for debouncing search
+  Timer? _debounceTimer;
 
   @override
   void initState() {
@@ -92,7 +97,11 @@ class _LedgerViewState extends State<LedgerView> {
   }
 
   void _filterDataWithDebounce(String searchTerm, String searchField) {
-    Future.delayed(const Duration(milliseconds: 300), () {
+    if (_debounceTimer?.isActive ?? false) {
+      _debounceTimer!.cancel();
+    }
+    
+    _debounceTimer = Timer(const Duration(milliseconds: 300), () {
       if (mounted) _filterData(searchTerm, searchField);
     });
   }
@@ -106,6 +115,7 @@ class _LedgerViewState extends State<LedgerView> {
     _chitIdFocusNode.dispose();
     _nameFocusNode.dispose();
     _groupFocusNode.dispose();
+    _debounceTimer?.cancel();
     super.dispose();
   }
 
@@ -113,63 +123,78 @@ class _LedgerViewState extends State<LedgerView> {
     final prefs = await SharedPreferences.getInstance();
     setState(() {
       token = prefs.getString('token') ?? '';
-      deviceId = prefs.getString('device_id') ?? '1234';
-      lt = prefs.getString('lt') ?? '12345';
-      ln = prefs.getString('ln') ?? '12345';
-      cid = prefs.getString('cid') ?? '98387658';
+      deviceId = prefs.getString('device_id') ?? '12345';
+      lt = prefs.getString('lt') ?? '145';
+      ln = prefs.getString('ln') ?? '145';
+      cid = prefs.getString('cid') ?? '21472147';
     });
-    _fetchAllData();
   }
 
-  Future<void> _fetchAllData() async {
+  Future<void> _fetchDataForField(String searchTerm, String searchField) async {
     if (token == null || deviceId == null) return;
 
     setState(() => isDataLoading = true);
 
     try {
+      Map<String, String> body = {
+        'lt': lt!,
+        'ln': ln!,
+        'device_id': deviceId!,
+        'cid': cid!,
+        'type': '117',
+      };
+
+      // Add search parameter based on field
+      if (searchField == 'chit_id' && searchTerm.isNotEmpty) {
+        body['loan_id'] = searchTerm;
+      } else if (searchField == 'name' && searchTerm.isNotEmpty) {
+        body['name'] = searchTerm;
+      } else if (searchField == 'group' && searchTerm.isNotEmpty) {
+        body['group_id'] = searchTerm;
+      }
+
       final response = await http.post(
-        Uri.parse('https://chitsoft.in/wapp/api/chit_api/'),
+        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
           'Authorization': 'Bearer $token',
         },
-        body: {
-          'lt': lt!,
-          'ln': ln!,
-          'device_id': "12345",
-          'cid': cid!,
-          'type': '67',
-        },
+        body: body,
       );
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        print("Data:$data");
+        print("API Response for $searchField ($searchTerm): $data");
 
-        if (data['data'] != null && data['data'] is List) {
-          setState(() {
-            _allData = data['data'];
-            _foundCustomers = [];
-          });
+        if (data['status'] == true) {
+          if (searchField == 'name') {
+            // Handle name search response
+            if (data.containsKey('loans') && data['loans'] is List) {
+              setState(() {
+                _foundCustomers = data['loans'];
+              });
+            } else {
+              setState(() => _foundCustomers = []);
+            }
+          } else {
+            // Handle loan_id or group_id search response
+            if (data.containsKey('auto_fill') && data['auto_fill'] is Map) {
+              setState(() {
+                _foundCustomers = [data['auto_fill']];
+              });
+            } else {
+              setState(() => _foundCustomers = []);
+            }
+          }
         } else {
-          setState(() {
-            _allData = [];
-            _foundCustomers = [];
-          });
-          _showError('No data available from server');
+          setState(() => _foundCustomers = []);
         }
       } else {
-        setState(() {
-          _allData = [];
-          _foundCustomers = [];
-        });
+        setState(() => _foundCustomers = []);
         _showError('Server error: ${response.statusCode}');
       }
     } catch (e) {
-      setState(() {
-        _allData = [];
-        _foundCustomers = [];
-      });
+      setState(() => _foundCustomers = []);
       _showError('Network error: $e');
     } finally {
       setState(() => isDataLoading = false);
@@ -182,67 +207,43 @@ class _LedgerViewState extends State<LedgerView> {
       return;
     }
 
-    List<dynamic> results = _allData.where((item) {
-      try {
-        Map<String, dynamic> basicInfo = _extractBasicInfo(item);
-
-        if (searchField == 'chit_id') {
-          final chitId = basicInfo['chit_id']?.toString() ?? '';
-          return chitId.toLowerCase().contains(searchTerm.toLowerCase());
-        } else if (searchField == 'name') {
-          final name = basicInfo['subscriber_name']?.toString() ??
-              basicInfo['customer_name']?.toString() ??
-              '';
-          return name.toLowerCase().contains(searchTerm.toLowerCase());
-        } else if (searchField == 'group') {
-          final group = basicInfo['group_name']?.toString() ?? '';
-          return group.toLowerCase().contains(searchTerm.toLowerCase());
-        }
-      } catch (_) {
-        return false;
-      }
-      return false;
-    }).toList();
-
-    setState(() => _foundCustomers = results);
-  }
-
-  Map<String, dynamic> _extractBasicInfo(dynamic item) {
-    if (item is Map<String, dynamic>) {
-      if (item.containsKey('basic_info') &&
-          item['basic_info'] is Map<String, dynamic>) {
-        return item['basic_info'];
-      } else {
-        return item;
-      }
-    }
-    return {};
+    // Call API for search
+    _fetchDataForField(searchTerm, searchField);
   }
 
   void _onCustomerSelected(dynamic customer, int index) {
     try {
-      Map<String, dynamic> basicInfo = _extractBasicInfo(customer);
-
-      // Autofill all three fields
-      setState(() {
-         _groupController.text = basicInfo['group_name']?.toString() ?? '';
-        _chitIdController.text = basicInfo['chit_id']?.toString() ?? '';
-        _nameController.text = basicInfo['subscriber_name']?.toString() ??
-            basicInfo['customer_name']?.toString() ??
-            '';
-       
-        _selectedIndex = index;
-        _foundCustomers = [];
-      });
-
-      // Set focus to next logical field
+      // Determine which fields to fill based on what we searched
       if (_activeSearchField == 'chit_id') {
+        // When selecting from loan_id search
+        setState(() {
+          _chitIdController.text = customer['loan_id']?.toString() ?? '';
+          _nameController.text = customer['name']?.toString() ?? '';
+          _groupController.text = customer['group_name']?.toString() ?? '';
+          _selectedIndex = index;
+          _foundCustomers = [];
+        });
         _nameFocusNode.requestFocus();
       } else if (_activeSearchField == 'name') {
+        // When selecting from name search
+        setState(() {
+          _chitIdController.text = customer['loan_id']?.toString() ?? '';
+          _nameController.text = customer['name']?.toString() ?? '';
+          _groupController.text = customer['group_name']?.toString() ?? '';
+          _selectedIndex = index;
+          _foundCustomers = [];
+        });
         _groupFocusNode.requestFocus();
-      } else {
-        _chitIdFocusNode.unfocus();
-        _nameFocusNode.unfocus();
+      } else if (_activeSearchField == 'group') {
+        // When selecting from group search
+        setState(() {
+          _chitIdController.text = customer['loan_id']?.toString() ?? '';
+          _nameController.text = customer['name']?.toString() ?? '';
+          _groupController.text = customer['group_name']?.toString() ?? '';
+          _selectedIndex = index;
+          _foundCustomers = [];
+        });
+        // No focus change needed, or could move to date field
         _groupFocusNode.unfocus();
       }
     } catch (_) {
@@ -322,10 +323,15 @@ class _LedgerViewState extends State<LedgerView> {
           String subtitleText = '';
 
           try {
-            Map<String, dynamic> basicInfo = _extractBasicInfo(customer);
-
-            displayText =
-                'Chit ID: ${basicInfo['chit_id'] ?? 'N/A'} | Name: ${basicInfo['subscriber_name'] ?? basicInfo['customer_name'] ?? 'N/A'} | Group: ${basicInfo['group_name'] ?? 'N/A'}';
+            if (_activeSearchField == 'name') {
+              // Format for name search results
+              displayText =
+                  'Loan ID: ${customer['loan_id'] ?? 'N/A'} | Name: ${customer['name'] ?? 'N/A'} | Group: ${customer['group_name'] ?? 'N/A'}';
+            } else {
+              // Format for loan_id or group_id search results
+              displayText =
+                  'Loan ID: ${customer['loan_id'] ?? 'N/A'} | Name: ${customer['name'] ?? 'N/A'} | Group: ${customer['group_name'] ?? 'N/A'}';
+            }
           } catch (_) {
             displayText = 'Error loading data';
             subtitleText = 'Tap to try again';
@@ -335,8 +341,7 @@ class _LedgerViewState extends State<LedgerView> {
             onTap: () => _onCustomerSelected(customer, index),
             title: Text(displayText,
                 style: GoogleFonts.nunito(fontWeight: FontWeight.w600)),
-            subtitle:
-                subtitleText.isNotEmpty ? Text(subtitleText) : null,
+            subtitle: subtitleText.isNotEmpty ? Text(subtitleText) : null,
           );
         },
       ),
@@ -391,14 +396,13 @@ class _LedgerViewState extends State<LedgerView> {
                       : const Icon(Icons.calendar_today, color: Colors.grey),
                 ),
                 onTap: _selectDate,
-
               ),
-                const SizedBox(height: 20),
-                TextField(
+              const SizedBox(height: 20),
+              TextField(
                 controller: _groupController,
                 focusNode: _groupFocusNode,
                 decoration: InputDecoration(
-                  hintText: "Group",
+                  hintText: "Group ID",
                   hintStyle: GoogleFonts.nunito(color: Colors.black45),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
@@ -412,7 +416,7 @@ class _LedgerViewState extends State<LedgerView> {
                 controller: _chitIdController,
                 focusNode: _chitIdFocusNode,
                 decoration: InputDecoration(
-                  hintText: "Chit ID",
+                  hintText: "Loan ID",
                   hintStyle: GoogleFonts.nunito(color: Colors.black45),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
@@ -435,8 +439,6 @@ class _LedgerViewState extends State<LedgerView> {
               ),
               if (_foundCustomers.isNotEmpty && _nameFocusNode.hasFocus)
                 _buildSuggestionList(height: height),
-            
-            
               const SizedBox(height: 40),
               SizedBox(
                 width: double.infinity,
@@ -454,6 +456,11 @@ class _LedgerViewState extends State<LedgerView> {
                           fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
               ),
+              if (isDataLoading)
+                const Padding(
+                  padding: EdgeInsets.all(8.0),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
             ],
           ),
         ),

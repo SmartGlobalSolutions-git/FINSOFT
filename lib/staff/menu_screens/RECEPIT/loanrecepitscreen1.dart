@@ -217,59 +217,56 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
     });
   }
 }  // New method to fetch all family names (groups)
-  Future<void> _fetchAllFamilyNames() async {
-    final Map<String, dynamic> body = {
-      'type': '104',
-      'lt': _lt,
-      'ln': _ln,
-      'device_id': _deviceId,
-      'cid': _cid,
+ Future<void> _fetchAllFamilyNames() async {
+  final Map<String, dynamic> body = {
+    'type': '104',
+    'lt': _lt,
+    'ln': _ln,
+    'device_id': _deviceId,
+    'cid': _cid,
+  };
+
+  try {
+    final response = await http.post(
+      Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+      body: body,
+    );
+
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      print('Family Names API Response: $data');
       
-    };
-
-    try {
-      final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
-        body: body,
-      );
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        print('Family Names API Response: $data');
+      if (data['error'] == false && data['groups'] != null && data['groups']['data'] != null) {
+        final List<dynamic> groupData = data['groups']['data'];
+        final List<Map<String, dynamic>> formattedGroups = groupData.map((item) {
+          return {
+            'family_name': item['name'] ?? '',
+            'id': item['id']?.toString() ?? '', // This is CRITICAL for the group_id
+            'group_id': item['id']?.toString() ?? '', // Add this as well for compatibility
+          };
+        }).toList();
         
-        if (data['error'] == false && data['groups'] != null && data['groups']['data'] != null) {
-          // Convert the response format to match existing structure
-          final List<dynamic> groupData = data['groups']['data'];
-          final List<Map<String, dynamic>> formattedGroups = groupData.map((item) {
-            return {
-              'family_name': item['name'] ?? '', 
-            'id': item['id']?.toString() ?? '', 
-            };
-          }).toList();
-          
-          setState(() {
-            _allFamilyNames = formattedGroups;
-          });
-          print('Loaded ${_allFamilyNames.length} family names');
-        } else {
-          setState(() {
-            _allFamilyNames = [];
-          });
-        }
+        setState(() {
+          _allFamilyNames = formattedGroups;
+        });
+        print('Loaded ${_allFamilyNames.length} family names');
       } else {
         setState(() {
           _allFamilyNames = [];
         });
       }
-    } catch (e) {
-      print('Error fetching family names: $e');
+    } else {
       setState(() {
         _allFamilyNames = [];
       });
     }
+  } catch (e) {
+    print('Error fetching family names: $e');
+    setState(() {
+      _allFamilyNames = [];
+    });
   }
-
- void _filterCustomers(String searchTerm, String searchField) {
+} void _filterCustomers(String searchTerm, String searchField) {
   List<dynamic> results = [];
   if (searchTerm.isEmpty) {
     results = [];

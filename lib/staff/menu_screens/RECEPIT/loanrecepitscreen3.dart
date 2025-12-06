@@ -31,14 +31,11 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
   String _deviceId = '';
   String _token = '';
   String _defAcc = '';
-  String _bid = ''; // ✅ Added
+  String _bid = '';
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-    FocusScope.of(context).unfocus();   // ⛔ Removes inherited number keypad
-  });
     _loadSharedPreferences().then((_) => _fetchPayTypes());
   }
 
@@ -62,7 +59,7 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
         if (userDataString != null && userDataString.isNotEmpty) {
           final userData = json.decode(userDataString);
           _defAcc = userData['def_acc']?.toString() ?? '';
-          _bid = userData['bid']?.toString() ?? ''; // ✅ Added
+          _bid = userData['bid']?.toString() ?? '';
         }
       });
     } catch (e) {
@@ -71,60 +68,64 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
   }
 
   Future<void> _fetchPayTypes() async {
-    try {
-      const String apiUrl = 'https://chitsoft.in/wapp/api/chit_api/';
-      final response = await http.post(
-        Uri.parse(apiUrl),
-        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: {
-          'type': '80',
-          'lt': _lt,
-          'ln': _ln,
-          'device_id': _deviceId,
-          'token': _token,
-          'cid': _cid,
-          'bid': _bid, // ✅ Added
-        },
-      );
+  try {
+    const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+    final response = await http.post(
+      Uri.parse(apiUrl),
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: {
+        'type': '116',
+        'lt': _lt,
+        'ln': _ln,
+        'device_id': _deviceId,
+        'token': _token,
+        'cid': _cid,
+      },
+    );
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['status'] == true) {
-          if (!mounted) return;
-          setState(() {
-            _payTypes = List<Map<String, dynamic>>.from(data['data']);
-            if (_payTypes.isNotEmpty) {
-              payTypeId = _payTypes.first['id'] ?? 2;
-              payTypeName = _payTypes.first['name'] ?? 'CASH';
-            }
-            _isFetchingPayTypes = false;
-          });
-        } else {
-          throw Exception(data['message']);
-        }
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      print("paytype:$data");
+
+
+      // ✅ Correct success check
+      if (data['error'] == false && data['subscriber'] != null) {
+        final list = data['subscriber']['data'];
+
+        if (!mounted) return;
+        setState(() {
+          _payTypes = List<Map<String, dynamic>>.from(list);
+
+          payTypeId = _payTypes.first['id'];
+          payTypeName = _payTypes.first['name'];
+
+          _isFetchingPayTypes = false;
+        });
+      } else {
+        throw Exception("API returned error: ${data['error_msg']}");
       }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _payTypes = [
-          {"id": 1, "name": "CASH"},
-          {"id": 2, "name": "CHEQUE"},
-          {"id": 3, "name": "UPI"},
-        ];
-        payTypeId = 1;
-        payTypeName = "CASH";
-        _isFetchingPayTypes = false;
-      });
     }
+  } catch (e) {
+    if (!mounted) return;
+    setState(() {
+      _payTypes = [
+        {"id": 1, "name": "CASH"},
+        {"id": 2, "name": "CHEQUE"},
+        {"id": 3, "name": "UPI"},
+      ];
+      payTypeId = 1;
+      payTypeName = "CASH";
+      _isFetchingPayTypes = false;
+    });
   }
-
+}
   Future<void> _saveReceiptData() async {
     if (_uid == null) return;
     if (!mounted) return;
 
     setState(() => _isLoading = true);
     _savedReceipts.clear();
-    const String apiUrl = 'https://chitsoft.in/wapp/api/chit_api/';
+    const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
 
     try {
       for (var item in widget.selectedLoans) {
@@ -136,13 +137,13 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
           Uri.parse(apiUrl),
           headers: {'Content-Type': 'application/x-www-form-urlencoded'},
           body: {
-            'type': '34',
+            'type': '110',
             'lt': _lt,
             'ln': _ln,
             'device_id': _deviceId,
             'token': _token,
             'cid': _cid,
-            'bid': _bid, // ✅ Added
+            'bid': _bid,
             'amount': amount,
             'bal_amt': balanceAmount,
             'pay_type': payTypeId.toString(),
@@ -157,7 +158,6 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
 
         if (response.statusCode == 200) {
           final data = jsonDecode(response.body);
-          print("save:$data");
           if (data['status'] == 'success') {
             _savedReceipts.add(data['receipt_data']);
           }
@@ -167,10 +167,14 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
       if (!mounted) return;
       setState(() => _isSaved = true);
 
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('${_savedReceipts.length} receipt(s) saved successfully'),
-        backgroundColor: Colors.green,
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${_savedReceipts.length} receipt(s) saved successfully',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -192,15 +196,18 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
 
       final receiptNo = receipt['receipt_id']?.toString() ?? 'N/A';
       final loanId =
-          receipt['loan_id']?.toString() ?? loan['loan_id']?.toString() ?? 'N/A';
+          receipt['loan_id']?.toString() ??
+          loan['loan_id']?.toString() ??
+          'N/A';
       final customerName =
-          receipt['customer_name']?.toString() ?? loan['customer_name'] ?? 'N/A';
+          receipt['customer_name']?.toString() ??
+          loan['customer_name'] ??
+          'N/A';
       final groupName =
           receipt['group_name']?.toString() ?? loan['group_name'] ?? 'N/A';
       final receiptAmount = receipt['amount']?.toString() ?? amount;
       final balanceAmount = receipt['bal_amt']?.toString() ?? '0';
 
-      // ✅ FIXED TYPE HERE
       final Map<String, String> loanRow = {
         "loan": loanId.toString(),
         "group": groupName.toString(),
@@ -219,16 +226,18 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
         remarks: remarksController.text.isNotEmpty
             ? remarksController.text
             : '',
-        loanData: [loanRow], // ✅ Now type-safe
+        loanData: [loanRow],
         ticketExt: '',
       );
     }
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Printing ${_savedReceipts.length} receipt(s)'),
-        backgroundColor: Colors.blue,
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Printing ${_savedReceipts.length} receipt(s)'),
+          backgroundColor: Colors.blue,
+        ),
+      );
     }
   }
 
@@ -255,7 +264,9 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
     }).toList();
 
     double total = loanRows.fold(
-        0, (sum, item) => sum + (double.tryParse(item["amt"] ?? "0") ?? 0));
+      0,
+      (sum, item) => sum + (double.tryParse(item["amt"] ?? "0") ?? 0),
+    );
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -276,7 +287,9 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
       ),
       body: Padding(
         padding: EdgeInsets.symmetric(
-            horizontal: width * 0.04, vertical: height * 0.015),
+          horizontal: width * 0.04,
+          vertical: height * 0.015,
+        ),
         child: Column(
           children: [
             Expanded(
@@ -295,7 +308,7 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
                             color: Colors.grey.withOpacity(0.1),
                             blurRadius: 6,
                             spreadRadius: 2,
-                          )
+                          ),
                         ],
                       ),
                       child: Column(
@@ -321,16 +334,24 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
                           ),
                           SizedBox(height: height * 0.01),
                           for (var row in loanRows)
-                            _buildRow(row["loan"]!, row["group"]!,
-                                row["name"]!, row["amt"]!, width),
+                            _buildRow(
+                              row["loan"]!,
+                              row["group"]!,
+                              row["name"]!,
+                              row["amt"]!,
+                              width,
+                            ),
                           Divider(thickness: 1, height: height * 0.03),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
-                              Text("Total Amt  ",
-                                  style: GoogleFonts.nunito(
-                                      fontSize: width * 0.045,
-                                      fontWeight: FontWeight.bold)),
+                              Text(
+                                "Total Amt  ",
+                                style: GoogleFonts.nunito(
+                                  fontSize: width * 0.045,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                               Text(
                                 total.toStringAsFixed(0),
                                 style: GoogleFonts.nunito(
@@ -344,39 +365,43 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
                           SizedBox(height: height * 0.025),
                           Row(
                             children: [
-                              Text("Pay Type:",
-                                  style: GoogleFonts.nunito(
-                                      fontSize: width * 0.04,
-                                      fontWeight: FontWeight.w600)),
+                              Text(
+                                "Pay Type:",
+                                style: GoogleFonts.nunito(
+                                  fontSize: width * 0.04,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                               SizedBox(width: width * 0.02),
                               _isFetchingPayTypes
                                   ? SizedBox(
                                       width: width * 0.03,
                                       height: width * 0.03,
-                                      child:
-                                          const CircularProgressIndicator(strokeWidth: 2),
+                                      child: const CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
                                     )
                                   : DropdownButton<int>(
                                       value: payTypeId,
                                       items: _payTypes
-                                          .map((e) => DropdownMenuItem<int>(
-                                                value: e['id'] as int,
-                                                child: Text(
-                                                  e['name']?.toString() ?? '',
-                                                  style: GoogleFonts.nunito(),
-                                                ),
-                                              ))
+                                          .map(
+                                            (e) => DropdownMenuItem<int>(
+                                              value: e['id'] as int,
+                                              child: Text(
+                                                e['name']?.toString() ?? '',
+                                                style: GoogleFonts.nunito(),
+                                              ),
+                                            ),
+                                          )
                                           .toList(),
-                                      onChanged: _isSaved
-                                          ? null
-                                          : (val) {
-                                              setState(() {
-                                                payTypeId = val!;
-                                                payTypeName = _payTypes
-                                                    .firstWhere((e) =>
-                                                        e['id'] == val)['name'];
-                                              });
-                                            },
+                                      onChanged: (val) {
+                                        setState(() {
+                                          payTypeId = val!;
+                                          payTypeName = _payTypes.firstWhere(
+                                            (e) => e['id'] == val,
+                                          )['name'];
+                                        });
+                                      },
                                     ),
                             ],
                           ),
@@ -384,24 +409,28 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text("Remarks:",
-                                  style: GoogleFonts.nunito(
-                                      fontSize: width * 0.04,
-                                      fontWeight: FontWeight.w600)),
+                              Text(
+                                "Remarks:",
+                                style: GoogleFonts.nunito(
+                                  fontSize: width * 0.04,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                               SizedBox(width: width * 0.03),
                               Expanded(
                                 child: TextField(
                                   controller: remarksController,
                                   maxLines: 2,
-                                  autofocus: false,        
-                                
+                                  autofocus: false,
                                   enabled: !_isSaved,
-                                  keyboardType: TextInputType.multiline, 
+                                  keyboardType: TextInputType.multiline,
                                   decoration: InputDecoration(
                                     border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(8)),
-                                    contentPadding:
-                                        EdgeInsets.all(width * 0.03),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    contentPadding: EdgeInsets.all(
+                                      width * 0.03,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -447,47 +476,73 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
   }
 
   Widget _headerText(String text, double width) => Expanded(
-        child: Text(
-          text,
-          style: GoogleFonts.nunito(
-            fontSize: width * 0.04,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
-          ),
-          textAlign: TextAlign.center,
-        ),
-      );
+    child: Text(
+      text,
+      style: GoogleFonts.nunito(
+        fontSize: width * 0.04,
+        fontWeight: FontWeight.bold,
+        color: Colors.black,
+      ),
+      textAlign: TextAlign.center,
+    ),
+  );
 
   Widget _buildRow(
-      String loan, String group, String name, String amt, double width) {
+    String loan,
+    String group,
+    String name,
+    String amt,
+    double width,
+  ) {
     return Padding(
       padding: EdgeInsets.symmetric(vertical: width * 0.015),
       child: Row(
         children: [
           Expanded(
-              child: Center(
-                  child: Text(loan,
-                      style: GoogleFonts.nunito(fontSize: width * 0.035)))),
+            child: Center(
+              child: Text(
+                loan,
+                style: GoogleFonts.nunito(fontSize: width * 0.035),
+              ),
+            ),
+          ),
           Expanded(
-              child: Center(
-                  child: Text(group,
-                      style: GoogleFonts.nunito(fontSize: width * 0.035)))),
+            child: Center(
+              child: Text(
+                group,
+                style: GoogleFonts.nunito(fontSize: width * 0.035),
+              ),
+            ),
+          ),
           Expanded(
-              child: Center(
-                  child: Text(name,
-                      style: GoogleFonts.nunito(fontSize: width * 0.035)))),
+            child: Center(
+              child: Text(
+                name,
+                style: GoogleFonts.nunito(fontSize: width * 0.035),
+              ),
+            ),
+          ),
           Expanded(
-              child: Center(
-                  child: Text(amt,
-                      style: GoogleFonts.nunito(fontSize: width * 0.035)))),
+            child: Center(
+              child: Text(
+                amt,
+                style: GoogleFonts.nunito(fontSize: width * 0.035),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _actionButton(String text, Color bgColor, Color txtColor,
-      double width, double height,
-      {required VoidCallback? onTap}) {
+  Widget _actionButton(
+    String text,
+    Color bgColor,
+    Color txtColor,
+    double width,
+    double height, {
+    required VoidCallback? onTap,
+  }) {
     return InkWell(
       onTap: onTap,
       child: Container(
