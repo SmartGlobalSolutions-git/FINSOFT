@@ -2,18 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
-
-class AuthService {
-  // Replace these with SharedPreferences values from login API later
-  static Future<String?> getLt() async => '12345';
-  static Future<String?> getLn() async => '12345';
-  static Future<String?> getDeviceId() async => '1234';
-  static Future<String?> getCid() async => '21472147';
-  static Future<int?> getUid() async => 128;
-  static Future<String?> getLedId() async => '1001';
-}
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
 
 class CreateTempIDScreen extends StatefulWidget {
   const CreateTempIDScreen({super.key});
@@ -24,20 +15,40 @@ class CreateTempIDScreen extends StatefulWidget {
 
 class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
   final _formKey = GlobalKey<FormState>();
+
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _clNoController = TextEditingController();
   final TextEditingController _mobileController = TextEditingController();
   final TextEditingController _dateController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
 
-  String? _agent1Value;
+  // NEW FIELDS
+  final TextEditingController _principalController = TextEditingController();
+  final TextEditingController _dueStartController = TextEditingController();
+  final TextEditingController _dueEndController = TextEditingController();
+  final TextEditingController _dueAmountController = TextEditingController();
+  final TextEditingController _interestController = TextEditingController();
+  final TextEditingController _netController = TextEditingController();
+
+  String? _loanTypeValue;
+  String? _routeValue;
   String? _schemeValue;
+  String? _agent1Value;
   String? _colType;
 
+  List<Map<String, dynamic>> loanTypes = [];
+  List<Map<String, dynamic>> routes = [];
   List<Map<String, dynamic>> subscribers = [];
-  List<Map<String, dynamic>> agents = [];
   List<Map<String, dynamic>> schemes = [];
+  List<Map<String, dynamic>> agents = [];
   List<Map<String, dynamic>> collectionTypes = [];
+
+  // Auto-fill variables
+  List<Map<String, dynamic>> _foundCustomers = [];
+  bool _showSuggestions = false;
+  Timer? _debounceTimer;
+  bool _isMobileEditable = false;
+  bool _isAddressEditable = false;
 
   bool isLoading = true;
 
@@ -45,21 +56,138 @@ class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
   void initState() {
     super.initState();
     fetchDropdowns();
+    _setupNameControllerListener();
   }
 
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _clNoController.dispose();
-    _mobileController.dispose();
-    _dateController.dispose();
-    _addressController.dispose();
-    super.dispose();
+  void _setupNameControllerListener() {
+    _nameController.addListener(() {
+      _debounceTimer?.cancel();
+      _debounceTimer = Timer(const Duration(milliseconds: 500), () {
+        if (_nameController.text.isNotEmpty && _nameController.text.isNotEmpty) {
+          _fetchNameAutoFill(_nameController.text);
+        } else {
+          setState(() {
+            _foundCustomers = [];
+            _showSuggestions = false;
+          });
+        }
+      });
+    });
   }
 
-  /// Fetch all dropdown data (subscriber, scheme, agent, collection type)
+  // ⭐ NEW: Name Auto-fill API
+  Future<void> _fetchNameAutoFill(String searchTerm) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lt = prefs.getString('lt') ?? '145';
+      final ln = prefs.getString('ln') ?? '145';
+      final deviceId = prefs.getString('device_id') ?? '12345';
+      final cid = prefs.getString('cid') ?? '21472147';
+      final token = prefs.getString('token') ?? '';
+
+      final response = await http.post(
+        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Authorization': 'Bearer $token',
+        },
+        body: {
+          'type': '124',
+          'cid': cid,
+          'ln': ln,
+          'lt': lt,
+          'device_id': deviceId,
+          'name': searchTerm,
+        },
+      );
+
+      print("Auto-fill API Response: ${response.body}");
+
+      final jsonData = json.decode(response.body);
+      if (jsonData is List && jsonData.isNotEmpty) {
+        setState(() {
+          _foundCustomers = List<Map<String, dynamic>>.from(jsonData);
+          _showSuggestions = true;
+        });
+      } else {
+        setState(() {
+          _foundCustomers = [];
+          _showSuggestions = false;
+        });
+      }
+    } catch (e) {
+      print("Error fetching name auto-fill: $e");
+      setState(() {
+        _foundCustomers = [];
+        _showSuggestions = false;
+      });
+    }
+  }
+
+  void _onCustomerSelected(Map<String, dynamic> customer) {
+    setState(() {
+      // Fill name field
+      _nameController.text = customer['name']?.toString() ?? '';
+      
+      // Fill mobile field (non-editable)
+      _mobileController.text = customer['mobile']?.toString() ?? '';
+      _isMobileEditable = false;
+      
+      // Fill address field (non-editable)
+      _addressController.text = customer['address']?.toString() ?? '';
+      _isAddressEditable = false;
+      
+      // Clear suggestions
+      _foundCustomers = [];
+      _showSuggestions = false;
+    });
+    
+    // Remove focus from name field
+    FocusScope.of(context).unfocus();
+  }
+
+  Widget _buildSuggestionList() {
+    if (!_showSuggestions || _foundCustomers.isEmpty) {
+      return Container();
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withOpacity(0.3),
+            blurRadius: 5,
+          )
+        ],
+      ),
+      child: ListView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: _foundCustomers.length,
+        itemBuilder: (context, index) {
+          final customer = _foundCustomers[index];
+          final displayText = customer['label'] ?? 
+                            '${customer['name'] ?? ''} - ${customer['mobile'] ?? ''}';
+
+          return ListTile(
+            onTap: () => _onCustomerSelected(customer),
+            title: Text(
+              displayText,
+              style: GoogleFonts.nunito(fontWeight: FontWeight.w600),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> fetchDropdowns() async {
     await Future.wait([
+      fetchLoanTypes(),
+      fetchRoutes(),
       fetchSubscribers(),
       fetchSchemes(),
       fetchAgents(),
@@ -68,144 +196,209 @@ class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
     setState(() => isLoading = false);
   }
 
-  /// Fetch Subscribers (type 79)
-  Future<void> fetchSubscribers() async {
+  // Updated: Loan Type Fetch (API type: 126)
+  Future<void> fetchLoanTypes() async {
     try {
-      final lt = await AuthService.getLt() ?? '';
-      final ln = await AuthService.getLn() ?? '';
-      final deviceId = await AuthService.getDeviceId() ?? '';
-      final cid = await AuthService.getCid() ?? '';
-      final uid = (await AuthService.getUid())?.toString() ?? '';
+      final prefs = await SharedPreferences.getInstance();
+      final lt = prefs.getString('lt') ?? '145';
+      final ln = prefs.getString('ln') ?? '145';
+      final deviceId = prefs.getString('device_id') ?? '12345';
+      final cid = prefs.getString('cid') ?? '21472147';
+      final token = prefs.getString('token') ?? '';
 
-      final params = {
-        'lt': lt,
-        'ln': ln,
-        'device_id': deviceId,
-        'cid': cid,
-        'type': '79',
-        'uid': uid,
-      };
+      final response = await http.post(
+        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Authorization': 'Bearer $token',
+        },
+        body: {
+          'type': '126',
+          'cid': cid,
+          'ln': ln,
+          'lt': lt,
+          'device_id': deviceId,
+        },
+      );
 
-      final uri = Uri.parse('https://chitsoft.in/wapp/api/chit_api/');
-      final response = await http.post(uri, body: params);
+      final jsonData = json.decode(response.body);
+      if (jsonData["status"] == true && jsonData["data"] != null) {
+        setState(() {
+          loanTypes = List<Map<String, dynamic>>.from(jsonData["data"]);
+        });
+      }
+    } catch (_) {}
+  }
 
-      if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['error'] == false &&
-            jsonResponse['subscriber']?['data'] != null) {
-          setState(() {
-            subscribers =
-                List<Map<String, dynamic>>.from(jsonResponse['subscriber']['data']);
-          });
+  // Updated: Route Fetch (API type: 127)
+  Future<void> fetchRoutes() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lt = prefs.getString('lt') ?? '145';
+      final ln = prefs.getString('ln') ?? '145';
+      final deviceId = prefs.getString('device_id') ?? '12345';
+      final cid = prefs.getString('cid') ?? '21472147';
+      final token = prefs.getString('token') ?? '';
+
+      final response = await http.post(
+        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Authorization': 'Bearer $token',
+        },
+        body: {
+          'type': '127',
+          'cid': cid,
+          'ln': ln,
+          'lt': lt,
+          'device_id': deviceId,
+        },
+      );
+
+      final jsonData = json.decode(response.body);
+      if (jsonData["status"] == true && jsonData["data"] != null) {
+        setState(() {
+          routes = List<Map<String, dynamic>>.from(jsonData["data"]);
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> fetchSubscribers() async {}
+  Future<void> fetchSchemes() async {}
+  Future<void> fetchAgents() async {}
+  Future<void> fetchCollectionTypes() async {}
+
+  Future<void> _saveTempId() async {
+    // Validate required fields
+    if (_nameController.text.isEmpty) {
+      _showError('Please enter Name');
+      return;
+    }
+    if (_mobileController.text.isEmpty) {
+      _showError('Please enter Mobile');
+      return;
+    }
+    if (_dateController.text.isEmpty) {
+      _showError('Please select Joining Date');
+      return;
+    }
+    if (_loanTypeValue == null) {
+      _showError('Please select Loan Type');
+      return;
+    }
+    if (_principalController.text.isEmpty) {
+      _showError('Please enter Principal Amount');
+      return;
+    }
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lt = prefs.getString('lt') ?? '145';
+      final ln = prefs.getString('ln') ?? '145';
+      final deviceId = prefs.getString('device_id') ?? '12345';
+      final cid = prefs.getString('cid') ?? '21472147';
+      final token = prefs.getString('token') ?? '';
+
+      // Format dates to match API requirements
+      String formattedDate = '';
+      if (_dateController.text.isNotEmpty) {
+        try {
+          final date = DateFormat("dd/MM/yyyy").parse(_dateController.text);
+          formattedDate = DateFormat("yyyy-MM-dd").format(date);
+        } catch (e) {
+          formattedDate = _dateController.text;
         }
       }
+
+      String formattedDueStart = '';
+      if (_dueStartController.text.isNotEmpty) {
+        try {
+          final date = DateFormat("dd/MM/yyyy").parse(_dueStartController.text);
+          formattedDueStart = DateFormat("yyyy-MM-dd").format(date);
+        } catch (e) {
+          formattedDueStart = _dueStartController.text;
+        }
+      }
+
+      String formattedDueEnd = '';
+      if (_dueEndController.text.isNotEmpty) {
+        try {
+          final date = DateFormat("dd/MM/yyyy").parse(_dueEndController.text);
+          formattedDueEnd = DateFormat("yyyy-MM-dd").format(date);
+        } catch (e) {
+          formattedDueEnd = _dueEndController.text;
+        }
+      }
+
+      final response = await http.post(
+        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Authorization': 'Bearer $token',
+        },
+        body: {
+          'type': '122',
+          'cid': cid,
+          'ln': ln,
+          'lt': lt,
+          'device_id': deviceId,
+          'loan_type': _loanTypeValue ?? '',
+          'name': _nameController.text,
+          'date': formattedDate,
+          'address': _addressController.text,
+          'route': _routeValue ?? '',
+          'principal': _principalController.text,
+          'interest': _interestController.text.isNotEmpty ? _interestController.text : '0',
+          'net_paid': _netController.text.isNotEmpty ? _netController.text : '0',
+          'due_start': formattedDueStart,
+          'due_end': formattedDueEnd,
+          'due': _dueAmountController.text.isNotEmpty ? _dueAmountController.text : '0',
+          'mobile': _mobileController.text,
+        },
+      );
+
+      print("Save API Response: ${response.body}");
+
+      final jsonData = json.decode(response.body);
+      
+      if (response.statusCode == 200 && jsonData["error"] == false) {
+        // Show success popup
+        await showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text("Success"),
+            content: Text("Loan ID created successfully: ${jsonData["loan_id"]}"),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context); // Close dialog
+                  Navigator.pop(context); // Navigate back to previous screen
+                },
+                child: const Text("OK"),
+              ),
+            ],
+          ),
+        );
+        
+      } else {
+        // Show error message
+        _showError(jsonData["message"] ?? 'Failed to save Loan ID');
+      }
+
     } catch (e) {
-      debugPrint("Subscribers API Error: $e");
+      print("Error saving Loan ID: $e");
+      _showError('Error saving Loan ID: $e');
     }
   }
 
-  /// Fetch Schemes (type 90)
-  Future<void> fetchSchemes() async {
-    try {
-      final lt = await AuthService.getLt() ?? '';
-      final ln = await AuthService.getLn() ?? '';
-      final deviceId = await AuthService.getDeviceId() ?? '';
-      final cid = await AuthService.getCid() ?? '';
-      final ledId = await AuthService.getLedId() ?? '';
-
-      final params = {
-        'lt': lt,
-        'ln': ln,
-        'device_id': deviceId,
-        'cid': cid,
-        'led_id': ledId,
-        'type': '90',
-      };
-
-      final uri = Uri.parse('https://chitsoft.in/wapp/api/chit_api/');
-      final response = await http.post(uri, body: params);
-
-      if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['error'] == false &&
-            jsonResponse['scheme']?['data'] != null) {
-          setState(() {
-            schemes = List<Map<String, dynamic>>.from(jsonResponse['scheme']['data']);
-          });
-        }
-      }
-    } catch (e) {
-      debugPrint("Schemes API Error: $e");
-    }
-  }
-
-  /// Fetch Agents (type 91)
-  Future<void> fetchAgents() async {
-    try {
-      final lt = await AuthService.getLt() ?? '';
-      final ln = await AuthService.getLn() ?? '';
-      final deviceId = await AuthService.getDeviceId() ?? '';
-      final cid = await AuthService.getCid() ?? '';
-      final ledId = await AuthService.getLedId() ?? '';
-
-      final params = {
-        'lt': lt,
-        'ln': ln,
-        'device_id': deviceId,
-        'cid': cid,
-        'led_id': ledId,
-        'type': '91',
-      };
-
-      final uri = Uri.parse('https://chitsoft.in/wapp/api/chit_api/');
-      final response = await http.post(uri, body: params);
-
-      if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['error'] == false &&
-            jsonResponse['agent']?['data'] != null) {
-          setState(() {
-            agents = List<Map<String, dynamic>>.from(jsonResponse['agent']['data']);
-          });
-        }
-      }
-    } catch (e) {
-      debugPrint("Agents API Error: $e");
-    }
-  }
-
-  /// Fetch Collection Types (type 92)
-  Future<void> fetchCollectionTypes() async {
-    try {
-      final lt = await AuthService.getLt() ?? '';
-      final ln = await AuthService.getLn() ?? '';
-      final deviceId = await AuthService.getDeviceId() ?? '';
-      final cid = await AuthService.getCid() ?? '';
-
-      final params = {
-        'lt': lt,
-        'ln': ln,
-        'device_id': deviceId,
-        'cid': cid,
-        'type': '92',
-      };
-
-      final uri = Uri.parse('https://chitsoft.in/wapp/api/chit_api/');
-      final response = await http.post(uri, body: params);
-
-      if (response.statusCode == 200) {
-        final jsonResponse = jsonDecode(response.body);
-        if (jsonResponse['error'] == false &&
-            jsonResponse['collection_type']?['data'] != null) {
-          setState(() {
-            collectionTypes = List<Map<String, dynamic>>.from(
-                jsonResponse['collection_type']['data']);
-          });
-        }
-      }
-    } catch (e) {
-      debugPrint("CollectionTypes API Error: $e");
-    }
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+      ),
+    );
   }
 
   @override
@@ -223,7 +416,7 @@ class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          "Create Temp ID / Chit ID",
+          "Create Temp ID / Loan ID",
           style: GoogleFonts.nunito(
             color: const Color(0xff1A237E),
             fontSize: width * 0.050,
@@ -233,178 +426,114 @@ class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
-              padding: EdgeInsets.symmetric(
-                horizontal: width * 0.05,
-                vertical: height * 0.02,
-              ),
+              padding: EdgeInsets.all(width * 0.05),
               child: Form(
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      "Create Temp ID Information",
-                      style: GoogleFonts.nunito(
-                        fontSize: width * 0.045,
-                        color: Colors.black,
-                      ),
-                    ),
-                    SizedBox(height: height * 0.02),
-
-                    /// Subscriber Autocomplete
-                    Autocomplete<String>(
-                      optionsMaxHeight: 200,
-                      optionsBuilder: (TextEditingValue textEditingValue) {
-                        if (textEditingValue.text.isEmpty ||
-                            subscribers.isEmpty) {
-                          return const Iterable<String>.empty();
-                        }
-                        return subscribers
-                            .where((map) => map['label']
-                                .toString()
-                                .toLowerCase()
-                                .contains(textEditingValue.text.toLowerCase()))
-                            .take(5)
-                            .map((map) =>
-                                '${map['value']}-${map['label']} (${map['mobile']})');
-                      },
-                      fieldViewBuilder:
-                          (context, controller, focusNode, onFieldSubmitted) {
-                        return TextFormField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          decoration: InputDecoration(
-                            labelText: "Name",
-                            labelStyle: GoogleFonts.nunito(color: Colors.black),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          onFieldSubmitted: (value) => onFieldSubmitted(),
-                        );
-                      },
-                      onSelected: (String selection) {
-                        final selectedValue = selection.split('-')[0];
-                        final selected = subscribers.firstWhere(
-                          (map) => map['value'].toString() == selectedValue,
-                          orElse: () => {},
-                        );
-                        setState(() {
-                          _nameController.text = selected['label'] ?? '';
-                          _addressController.text = selected['address'] ?? '';
-                          _mobileController.text = selected['mobile'] ?? '';
-                        });
-                      },
-                    ),
-                    SizedBox(height: height * 0.015),
-
-                    _buildTextField("CL No", width,
-                        controller: _clNoController),
-                    SizedBox(height: height * 0.015),
-                    _buildTextField("Enter Mobile Number*", width,
-                        controller: _mobileController,
-                        keyboardType: TextInputType.phone),
-                    SizedBox(height: height * 0.015),
-
-                    /// Scheme Dropdown
-                    _buildDropdown(
-                      "Scheme / Value",
-                      schemes
-                          .map((s) => '${s['value']}-${s['label']}')
+                    _title("Loan Type"),
+                    _dropdown(
+                      value: _loanTypeValue,
+                      items: loanTypes
+                          .map((e) =>
+                              "${e['value']}-${e['name']}")
                           .toList(),
-                      width,
-                      value: _schemeValue,
                       onChanged: (val) {
                         if (val != null) {
-                          setState(() => _schemeValue = val.split('-')[0]);
+                          _loanTypeValue = val.split('-')[0];
+                          setState(() {});
                         }
                       },
                     ),
-                    SizedBox(height: height * 0.015),
 
-                    TextFormField(
-                      controller: _dateController,
-                      readOnly: true,
-                      onTap: () async {
-                        final pickedDate = await showDatePicker(
-                          context: context,
-                          initialDate: DateTime.now(),
-                          firstDate: DateTime(2000),
-                          lastDate: DateTime(2100),
-                        );
-                        if (pickedDate != null) {
-                          setState(() {
-                            _dateController.text =
-                                DateFormat("dd/MM/yyyy").format(pickedDate);
-                          });
-                        }
-                      },
-                      decoration: InputDecoration(
-                        labelText: "Joining Date",
-                        labelStyle: GoogleFonts.nunito(color: Colors.black),
-                        suffixIcon: const Icon(Icons.calendar_month,
-                            color: Color(0xff1A237E)),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: height * 0.015),
-                    _buildTextField("Address", width,
-                        controller: _addressController, maxLines: 2),
-                    SizedBox(height: height * 0.015),
+                    SizedBox(height: 15),
 
-                    /// Agent 1
-                    _buildDropdown(
-                      "Agent",
-                      agents
-                          .map((a) => '${a['value']}-${a['label']}')
+                    _title("Route"),
+                    _dropdown(
+                      value: _routeValue,
+                      items: routes
+                          .map((e) =>
+                              "${e['id']}-${e['name']}")
                           .toList(),
-                      width,
-                      value: _agent1Value,
                       onChanged: (val) {
                         if (val != null) {
-                          setState(() => _agent1Value = val.split('-')[0]);
+                          _routeValue = val.split('-')[0];
+                          setState(() {});
                         }
                       },
                     ),
-                    SizedBox(height: height * 0.015),
 
-                    /// Collection Type (from API 92)
-                    _buildDropdown(
-                      "Collection Type",
-                      collectionTypes
-                          .map((c) => '${c['value']}-${c['label']}')
-                          .toList(),
-                      width,
-                      value: _colType,
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() => _colType = val.split('-')[0]);
-                        }
-                      },
+                    SizedBox(height: 20),
+
+                    _title("Name"),
+                    _input(_nameController),
+                    _buildSuggestionList(),
+
+                    SizedBox(height: 15),
+                    _title("Mobile"),
+                    _input(
+                      _mobileController, 
+                      type: TextInputType.phone,
+                      enabled: _isMobileEditable,
                     ),
-                    SizedBox(height: height * 0.04),
 
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: SizedBox(
-                        width: 130,
-                        height: 40,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.orange,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                          ),
-                          onPressed: _saveTempId,
-                          child: Text(
-                            "Save",
-                            style: GoogleFonts.nunito(
-                                color: Colors.white, fontSize: 16),
-                          ),
-                        ),
+                    SizedBox(height: 15),
+
+                    // NEW: PRINCIPAL BELOW SCHEME
+                    _title("Principal Amount"),
+                    _input(_principalController, type: TextInputType.number),
+
+                    SizedBox(height: 15),
+
+                    _title("Interest"),
+                    _input(_interestController, type: TextInputType.number),
+
+                    SizedBox(height: 15),
+
+                    // DATE PICKER
+                    _title("Joining Date"),
+                    _dateField(_dateController),
+
+                    SizedBox(height: 15),
+
+                    // NEW: DUE START DATE
+                    _title("Due Start Date"),
+                    _dateField(_dueStartController),
+
+                    SizedBox(height: 15),
+
+                    // NEW: DUE END DATE
+                    _title("Due End Date"),
+                    _dateField(_dueEndController),
+
+                    SizedBox(height: 15),
+
+                    // NEW: DUE AMOUNT BELOW JOIN DATE
+                    _title("Due"),
+                    _input(_dueAmountController, type: TextInputType.number),
+
+                    _title("Net paid"),
+                    _input(_netController, type: TextInputType.number),
+
+                    SizedBox(height: 20),
+                    _title("Address"),
+                    _input(
+                      _addressController, 
+                      maxLines: 2,
+                      enabled: _isAddressEditable,
+                    ),
+
+                    SizedBox(height: 20),
+
+                    Center(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.orange),
+                        onPressed: _saveTempId,
+                        child: const Text("Save",
+                            style:
+                                TextStyle(color: Colors.white, fontSize: 16)),
                       ),
                     )
                   ],
@@ -414,113 +543,70 @@ class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
     );
   }
 
-  Widget _buildTextField(String label, double width,
-      {required TextEditingController controller,
-      TextInputType keyboardType = TextInputType.text,
-      int maxLines = 1}) {
+  Widget _title(String text) {
+    return Text(text,
+        style: GoogleFonts.nunito(
+            fontSize: 16, fontWeight: FontWeight.w600, color: Colors.black));
+  }
+
+  Widget _input(TextEditingController c,
+      {TextInputType type = TextInputType.text, 
+       int maxLines = 1, 
+       bool enabled = true}) {
+    return TextFormField(
+      controller: c,
+      maxLines: maxLines,
+      keyboardType: type,
+      enabled: enabled,
+      decoration: InputDecoration(
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+  }
+
+  Widget _dropdown(
+      {required List<String> items,
+      required String? value,
+      required Function(String?) onChanged}) {
+    return DropdownButtonFormField<String>(
+      value: value != null && items.any((e) => e.startsWith(value))
+          ? items.firstWhere((e) => e.startsWith(value))
+          : null,
+      items: items
+          .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+          .toList(),
+      onChanged: onChanged,
+      decoration: InputDecoration(
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8))),
+    );
+  }
+
+  Widget _dateField(TextEditingController controller) {
     return TextFormField(
       controller: controller,
-      keyboardType: keyboardType,
-      maxLines: maxLines,
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: GoogleFonts.nunito(color: Colors.black),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
+      readOnly: true,
+      decoration: const InputDecoration(
+        suffixIcon:
+            Icon(Icons.calendar_month, color: Color(0xff1A237E)),
+        border: OutlineInputBorder(),
       ),
-      validator: (value) {
-        if (label.contains('*') && (value == null || value.isEmpty)) {
-          return "This field is required";
+      onTap: () async {
+        DateTime? picked = await showDatePicker(
+          context: context,
+          initialDate: DateTime.now(),
+          firstDate: DateTime(2000),
+          lastDate: DateTime(2100),
+        );
+        if (picked != null) {
+          controller.text = DateFormat("dd/MM/yyyy").format(picked);
         }
-        return null;
       },
     );
   }
 
-  Widget _buildDropdown(String label, List<String> items, double width,
-      {String? value, required ValueChanged<String?> onChanged}) {
-    return DropdownButtonFormField<String>(
-      initialValue: (value != null && items.any((e) => e.startsWith(value)))
-          ? items.firstWhere((e) => e.startsWith(value))
-          : null,
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: GoogleFonts.nunito(color: const Color(0xff1A237E)),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
-      ),
-      menuMaxHeight: 200,
-      items: items
-          .map((item) => DropdownMenuItem(
-                value: item,
-                child: Text(
-                  item,
-                  style: GoogleFonts.nunito(color: const Color(0xff1A237E)),
-                ),
-              ))
-          .toList(),
-      onChanged: onChanged,
-    );
-  }
-
-  Future<void> _saveTempId() async {
-    if (_formKey.currentState!.validate()) {
-      final lt = await AuthService.getLt() ?? '';
-      final ln = await AuthService.getLn() ?? '';
-      final deviceId = await AuthService.getDeviceId() ?? '';
-      final cid = await AuthService.getCid() ?? '';
-      final uid = (await AuthService.getUid())?.toString() ?? '';
-
-      final params = {
-        'lt': lt,
-        'ln': ln,
-        'device_id': deviceId,
-        'cid': cid,
-        'type': '69',
-        'uid': uid,
-        'name': _nameController.text,
-        'chit_no': _clNoController.text,
-        'mobile': _mobileController.text,
-        'ch_type': _schemeValue ?? '',
-        'date': _dateController.text,
-        'address': _addressController.text,
-        'agent': _agent1Value ?? '',
-        'col_type': _colType ?? '',
-      };
-
-      final uri = Uri.parse('https://chitsoft.in/wapp/api/chit_api/');
-
-      try {
-        final response = await http.post(uri, body: params);
-          debugPrint("SaveTempID API Response: ${response.body}");
-        final jsonResponse = jsonDecode(response.body);
-
-        if (jsonResponse['error'] == false) {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString('temp_id_response', response.body);
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text("Temp ID saved successfully")),
-            );
-          }
-        } else {
-          debugPrint('Error: ${jsonResponse['error_msg']}');
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(jsonResponse['error_msg'] ?? "Error")),
-            );
-          }
-        }
-      } catch (e) {
-        debugPrint('Save API Error: $e');
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Something went wrong!")),
-          );
-        }
-      }
-    }
+  @override
+  void dispose() {
+    _debounceTimer?.cancel();
+    super.dispose();
   }
 }

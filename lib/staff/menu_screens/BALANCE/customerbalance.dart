@@ -18,18 +18,20 @@ class SubscriberSuggestion {
 
   factory SubscriberSuggestion.fromJson(Map<String, dynamic> json) {
     return SubscriberSuggestion(
-      label: json['label'] as String,
-      ledId: json['led_id'] as int,
-      name: json['name'] as String,
+      label: json['label']?.toString() ?? '',
+      ledId: json['led_id'] == null
+          ? 0
+          : int.tryParse(json['led_id'].toString()) ?? 0,
+      name: json['name']?.toString() ?? '',
     );
   }
 
   String get displayFormat => '$name - $ledId';
 }
 
-/// 🔹 Data Model for Subscriber Records
+/// 🔹 Data Model for Subscriber Records (API 118 FIXED)
 class SubscriberRecord {
-  final int chitId;
+  final int chitId; // mapped from loan_id
   final int? grpId;
   final int balance;
   final String date;
@@ -45,18 +47,28 @@ class SubscriberRecord {
 
   factory SubscriberRecord.fromJson(Map<String, dynamic> json) {
     return SubscriberRecord(
-      chitId: json['chit_id'] as int,
-      grpId: json['grp_id'] as int?,
-      balance: json['balance'] as int,
-      date: json['date'] ?? '',
-      due: json['due'] as int?,
+      chitId: int.tryParse(json['loan_id']?.toString() ?? '0') ?? 0,
+
+      grpId: json['grp_id'] == null
+          ? null
+          : int.tryParse(json['grp_id'].toString()),
+
+      balance: json['balance'] == null
+          ? 0
+          : int.tryParse(json['balance'].toString()) ?? 0,
+
+      date: json['date']?.toString() ?? '',
+
+      due: json['due'] == null
+          ? null
+          : int.tryParse(json['due'].toString()),
     );
   }
 }
 
 /// 🔹 Search API Service
 class SearchApiService {
-  static const String apiUrl = 'https://chitsoft.in/wapp/api/chit_api/';
+  static const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
 
   Future<List<SubscriberSuggestion>> fetchSuggestions(String searchName) async {
     if (searchName.isEmpty) return [];
@@ -69,13 +81,13 @@ class SearchApiService {
     final token = prefs.getString('token') ?? '';
 
     final params = {
-      'type': '22',
+      'type': '124',
       'lt': lt,
       'ln': ln,
       'device_id': deviceId,
       'cid': cid,
       'token': token,
-      'search': searchName,
+      'name': searchName,
     };
 
     try {
@@ -100,7 +112,7 @@ class SearchApiService {
 
 /// 🔹 Subscriber Balance API Service
 class ApiService {
-  static const String apiUrl = 'https://chitsoft.in/wapp/api/chit_api/';
+  static const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
 
   Future<List<SubscriberRecord>> fetchSubscriberBalance(String name) async {
     final prefs = await SharedPreferences.getInstance();
@@ -111,7 +123,7 @@ class ApiService {
     final token = prefs.getString('token') ?? '';
 
     final params = {
-      'type': '64',
+      'type': '118',
       'lt': lt,
       'ln': ln,
       'device_id': deviceId,
@@ -122,8 +134,10 @@ class ApiService {
 
     try {
       final response = await http.post(Uri.parse(apiUrl), body: params);
+
       if (response.statusCode == 200) {
         final Map<String, dynamic> jsonResponse = json.decode(response.body);
+
         if (jsonResponse.containsKey('records')) {
           return (jsonResponse['records'] as List)
               .map((e) => SubscriberRecord.fromJson(e))
@@ -250,7 +264,7 @@ class _SubscriberBalanceState extends State<SubscriberBalance> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          "Subscriber Balance",
+          "Customer Balance",
           style: GoogleFonts.nunito(
             color: const Color(0xff1A237E),
             fontSize: width * 0.050,
@@ -265,7 +279,7 @@ class _SubscriberBalanceState extends State<SubscriberBalance> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                "Subscriber Name",
+                "Customer Name",
                 style: GoogleFonts.nunito(
                   fontSize: width * 0.05,
                   fontWeight: FontWeight.w600,
@@ -381,7 +395,7 @@ class _SubscriberBalanceState extends State<SubscriberBalance> {
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    /// ✅ Header Row (Chit No / Group ID combined)
+                    /// Header Row
                     Container(
                       color: const Color(0xff1A237E),
                       padding: EdgeInsets.symmetric(
@@ -389,7 +403,7 @@ class _SubscriberBalanceState extends State<SubscriberBalance> {
                           horizontal: width * 0.02),
                       child: Row(
                         children: [
-                          buildTableHeader("Chit No / Group ID", width),
+                          buildTableHeader("Loan ID / Group ID", width),
                           buildTableHeader("Due", width),
                           buildTableHeader("Date", width),
                           buildTableHeader("Balance", width),
@@ -397,7 +411,7 @@ class _SubscriberBalanceState extends State<SubscriberBalance> {
                       ),
                     ),
 
-                    /// ✅ Data Rows
+                    /// Data Rows
                     ListView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
@@ -425,7 +439,7 @@ class _SubscriberBalanceState extends State<SubscriberBalance> {
                       },
                     ),
 
-                    /// ✅ Total Row
+                    /// Total Row
                     Container(
                       padding: EdgeInsets.symmetric(
                           vertical: height * 0.015,

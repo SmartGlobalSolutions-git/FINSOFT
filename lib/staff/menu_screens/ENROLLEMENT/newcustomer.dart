@@ -21,11 +21,18 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
   final TextEditingController _mobileController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
   final TextEditingController _pincodeController = TextEditingController();
-  final TextEditingController _cityController = TextEditingController();
-  final TextEditingController _stateController = TextEditingController();
 
   String? _selectedGender;
   bool _isLoading = false;
+  bool _isFetchingDropdowns = false;
+
+  // District and State dropdown variables
+  List<Map<String, dynamic>> _districts = [];
+  List<Map<String, dynamic>> _states = [];
+  int? _selectedDistrictId;
+  int? _selectedStateId;
+  String? _selectedDistrictName;
+  String? _selectedStateName;
 
   // SharedPreferences variables
   String _cid = '';
@@ -68,18 +75,175 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
             ? ltValue.toString()
             : (ltValue is String)
                 ? ltValue
-                : '1244';
+                : '145'; // Changed to 145 as per API requirement
         final lnValue = prefs.get('ln');
         _ln = (lnValue is double)
             ? lnValue.toString()
             : (lnValue is String)
                 ? lnValue
-                : '4525';
+                : '145'; // Changed to 145 as per API requirement
         final deviceIdValue = prefs.get('device_id');
-        _deviceId = (deviceIdValue is String) ? deviceIdValue : '199';
+        _deviceId = (deviceIdValue is String) ? deviceIdValue : '12345'; // Changed to 12345 as per API requirement
       });
+      
+      // Fetch dropdown data after loading prefs
+      _fetchDropdownData();
     } catch (e) {
       print('Error loading SharedPreferences: $e');
+    }
+  }
+
+  Future<void> _fetchDropdownData() async {
+    setState(() {
+      _isFetchingDropdowns = true;
+    });
+
+    try {
+      // Debug print
+      print('Fetching dropdowns with: cid=$_cid, lt=$_lt, ln=$_ln, device_id=$_deviceId');
+
+      // Fetch states - API type 129
+      final stateResponse = await http.post(
+        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        body: {
+          'type': '129',
+          'cid': _cid,
+          'lt': _lt,
+          'ln': _ln,
+          'device_id': _deviceId,
+        },
+      );
+
+      print('State API Response Status: ${stateResponse.statusCode}');
+      print('State API Response Body: ${stateResponse.body}');
+
+      if (stateResponse.statusCode == 200) {
+        final stateData = json.decode(stateResponse.body);
+        print('Parsed State Data: $stateData');
+        
+        if (stateData['error'] == false && stateData['data'] is List) {
+          final stateList = List<Map<String, dynamic>>.from(stateData['data']);
+          print('State List: $stateList');
+          
+          setState(() {
+            _states = stateList;
+            // Select first state by default if available
+            if (_states.isNotEmpty) {
+              _selectedStateId = _states[0]['id'];
+              _selectedStateName = _states[0]['name'];
+              print('Selected State: $_selectedStateId - $_selectedStateName');
+            } else {
+              print('No states found in API response');
+            }
+          });
+        } else {
+          print('State API error: ${stateData['error']}');
+          // Add a default state for testing
+          setState(() {
+            _states = [
+              {'id': 1, 'name': 'Tamilnadu'}
+            ];
+            _selectedStateId = 1;
+            _selectedStateName = 'Tamilnadu';
+          });
+        }
+      } else {
+        print('Failed to fetch states: ${stateResponse.statusCode}');
+        // Add a default state for testing
+        setState(() {
+          _states = [
+            {'id': 1, 'name': 'Tamilnadu'}
+          ];
+          _selectedStateId = 1;
+          _selectedStateName = 'Tamilnadu';
+        });
+      }
+
+      // Fetch districts - API type 130
+      final districtResponse = await http.post(
+        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        body: {
+          'type': '130',
+          'cid': _cid,
+          'lt': _lt,
+          'ln': _ln,
+          'device_id': _deviceId,
+        },
+      );
+
+      print('District API Response Status: ${districtResponse.statusCode}');
+      print('District API Response Body: ${districtResponse.body}');
+
+      if (districtResponse.statusCode == 200) {
+        final districtData = json.decode(districtResponse.body);
+        print('Parsed District Data: $districtData');
+        
+        if (districtData['error'] == false && districtData['data'] is List) {
+          final districtList = List<Map<String, dynamic>>.from(districtData['data']);
+          print('District List: $districtList');
+          
+          setState(() {
+            _districts = districtList;
+            // Select first district by default if available
+            if (_districts.isNotEmpty) {
+              _selectedDistrictId = _districts[0]['id'];
+              _selectedDistrictName = _districts[0]['name'];
+              print('Selected District: $_selectedDistrictId - $_selectedDistrictName');
+            } else {
+              print('No districts found in API response');
+            }
+          });
+        } else {
+          print('District API error: ${districtData['error']}');
+          // Add default districts for testing
+          setState(() {
+            _districts = [
+              {'id': 1, 'name': 'MADURAI'},
+              {'id': 2, 'name': 'VIRUTHUNAGAR'},
+              {'id': 3, 'name': 'Coimbatore'},
+              {'id': 4, 'name': 'dindugul'}
+            ];
+            _selectedDistrictId = 1;
+            _selectedDistrictName = 'MADURAI';
+          });
+        }
+      } else {
+        print('Failed to fetch districts: ${districtResponse.statusCode}');
+        // Add default districts for testing
+        setState(() {
+          _districts = [
+            {'id': 1, 'name': 'MADURAI'},
+            {'id': 2, 'name': 'VIRUTHUNAGAR'},
+            {'id': 3, 'name': 'Coimbatore'},
+            {'id': 4, 'name': 'dindugul'}
+          ];
+          _selectedDistrictId = 1;
+          _selectedDistrictName = 'MADURAI';
+        });
+      }
+    } catch (e) {
+      print('Error fetching dropdown data: $e');
+      // Add default data for testing
+      setState(() {
+        _states = [
+          {'id': 1, 'name': 'Tamilnadu'}
+        ];
+        _selectedStateId = 1;
+        _selectedStateName = 'Tamilnadu';
+        
+        _districts = [
+          {'id': 1, 'name': 'MADURAI'},
+          {'id': 2, 'name': 'VIRUTHUNAGAR'},
+          {'id': 3, 'name': 'Coimbatore'},
+          {'id': 4, 'name': 'dindugul'}
+        ];
+        _selectedDistrictId = 1;
+        _selectedDistrictName = 'MADURAI';
+      });
+    } finally {
+      setState(() {
+        _isFetchingDropdowns = false;
+      });
     }
   }
 
@@ -91,10 +255,17 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
     _dobController.clear();
     _addressController.clear();
     _pincodeController.clear();
-    _cityController.clear();
-    _stateController.clear();
     setState(() {
       _selectedGender = null;
+      // Reset to first items if available
+      if (_districts.isNotEmpty) {
+        _selectedDistrictId = _districts[0]['id'];
+        _selectedDistrictName = _districts[0]['name'];
+      }
+      if (_states.isNotEmpty) {
+        _selectedStateId = _states[0]['id'];
+        _selectedStateName = _states[0]['name'];
+      }
     });
     _formKey.currentState?.reset();
   }
@@ -102,51 +273,66 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
   Future<void> _saveSubscriber() async {
     if (!_formKey.currentState!.validate()) return;
 
+    // Validate dropdown selections
+    if (_selectedDistrictId == null) {
+      _showErrorDialog("Please select a district");
+      return;
+    }
+    if (_selectedStateId == null) {
+      _showErrorDialog("Please select a state");
+      return;
+    }
+
     setState(() {
       _isLoading = true;
     });
 
     try {
-      final url = Uri.parse('https://chitsoft.in/wapp/api/chit_api/');
-      final response = await http.post(
-        url,
-        body: {
-          'type': '40',
-          'cid': _cid,
-          'cus_id': _cusId,
-          'uid': _uid,
-          'lt': _lt,
-          'ln': _ln,
-          'device_id': _deviceId,
-          'name': _nameController.text.trim(),
-          'email': ' ',
-         'aadhar': _aadharController.text.trim().isEmpty ? '' : _aadharController.text.trim(),
-         'pan': _panController.text.trim().isEmpty ? '' : _panController.text.trim(),
-          'mobile': _mobileController.text.trim(),
-          'address': _addressController.text.trim(),
-        },
-      );
+      final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+
+      // Prepare request body
+      final requestBody = {
+        'type': '121',
+        'cid': _cid,
+        'lt': _lt,
+        'ln': _ln,
+        'device_id': _deviceId,
+        'name': _nameController.text.trim(),
+        'dob': _dobController.text.trim(),
+        'address': _addressController.text.trim(),
+        'aadhar': _aadharController.text.trim(),
+        'email': '${_mobileController.text.trim()}@email.com', // Fixed email format
+        'mobile': _mobileController.text.trim(),
+        'pan': _panController.text.trim(),
+        'gender': _selectedGender ?? '',
+        'pincode': _pincodeController.text.trim(),
+        'district': _selectedDistrictId.toString(),
+        'state': _selectedStateId.toString(),
+      };
+
+      print("🔍 API Request Body:");
+      print(requestBody);
+
+      final response = await http.post(url, body: requestBody);
+
+      print("🔍 Server Response Status: ${response.statusCode}");
+      print("🔍 Server Response Body: ${response.body}");
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
 
-        print('Server Response: ${response.body}');
-
-        if (data['error'] == false ||
-            data['error']?.toString().toLowerCase() == 'false') {
-          String successMessage =
-              data['error_msg'] ?? 'Data saved successfully';
-          _showSuccessDialog(successMessage);
+        if (data["error"] == false) {
+          _showSuccessDialog(data["error_msg"] ?? "Data inserted successfully");
           _clearAllFields();
         } else {
-          String errorMessage = data['error_msg'] ?? 'Failed to save data.';
-          _showErrorDialog(errorMessage);
+          _showErrorDialog(data["error_msg"] ?? "Failed to save");
         }
       } else {
-        _showErrorDialog('Server error: ${response.statusCode}');
+        _showErrorDialog("Server error: ${response.statusCode}");
       }
     } catch (e) {
-      _showErrorDialog('Network error: Please check your internet connection.');
+      print("❌ Save Error: $e");
+      _showErrorDialog("Network error. Please try again.");
     } finally {
       setState(() {
         _isLoading = false;
@@ -247,7 +433,7 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
           icon: Icon(Icons.arrow_back, color: Color(0xff1A237E)),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: Text("New Subscriber",
+        title: Text("New Customer",
             style: GoogleFonts.nunito(
                 color: Color(0xff1A237E), fontSize: width * 0.050)),
       ),
@@ -259,7 +445,7 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text("Subscriber Information",
+              Text("Customer Information",
                   style: GoogleFonts.nunito(
                       fontSize: width * 0.045, color: Colors.black)),
               SizedBox(height: height * 0.02),
@@ -323,7 +509,7 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
                   border:
                       OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                 ),
-                initialValue: _selectedGender,
+                value: _selectedGender,
                 items: ["Male", "Female", "Other"]
                     .map((gender) => DropdownMenuItem(
                         value: gender,
@@ -347,17 +533,12 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
                   maxLength: 6),
               SizedBox(height: height * 0.015),
 
-              Row(
-                children: [
-                  Expanded(
-                      child: _buildTextField("City", width,
-                          controller: _cityController)),
-                  SizedBox(width: width * 0.03),
-                  Expanded(
-                      child: _buildTextField("State", width,
-                          controller: _stateController)),
-                ],
-              ),
+              // District Dropdown
+              _buildDistrictDropdown(width),
+              SizedBox(height: height * 0.015),
+
+              // State Dropdown
+              _buildStateDropdown(width),
               SizedBox(height: height * 0.04),
 
               Align(
@@ -368,11 +549,11 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor:
-                          _isLoading ? Colors.grey : Colors.orange,
+                          (_isLoading || _isFetchingDropdowns) ? Colors.grey : Colors.orange,
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(6)),
                     ),
-                    onPressed: _isLoading ? null : _saveSubscriber,
+                    onPressed: (_isLoading || _isFetchingDropdowns) ? null : _saveSubscriber,
                     child: _isLoading
                         ? SizedBox(
                             width: 20,
@@ -391,6 +572,88 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildDistrictDropdown(double width) {
+    return DropdownButtonFormField<int>(
+      decoration: InputDecoration(
+        labelText: "District*",
+        labelStyle: GoogleFonts.nunito(color: Color(0xff1A237E)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        suffixIcon: _isFetchingDropdowns
+            ? SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : Icon(Icons.arrow_drop_down, color: Color(0xff1A237E)),
+      ),
+      value: _selectedDistrictId,
+      items: _districts.map((district) {
+        return DropdownMenuItem<int>(
+          value: district['id'],
+          child: Text(
+            district['name'] ?? 'Unknown',
+            style: GoogleFonts.nunito(color: Color(0xff1A237E)),
+          ),
+        );
+      }).toList(),
+      onChanged: (value) {
+        setState(() {
+          _selectedDistrictId = value;
+          final selectedDistrict = _districts.firstWhere(
+            (d) => d['id'] == value,
+            orElse: () => {'id': value, 'name': 'Unknown'}
+          );
+          _selectedDistrictName = selectedDistrict['name'];
+          print('District changed to: $value - $_selectedDistrictName');
+        });
+      },
+      validator: (value) {
+        if (value == null) return 'Please select a district';
+        return null;
+      },
+    );
+  }
+
+  Widget _buildStateDropdown(double width) {
+    return DropdownButtonFormField<int>(
+      decoration: InputDecoration(
+        labelText: "State*",
+        labelStyle: GoogleFonts.nunito(color: Color(0xff1A237E)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        suffixIcon: _isFetchingDropdowns
+            ? SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : Icon(Icons.arrow_drop_down, color: Color(0xff1A237E)),
+      ),
+      value: _selectedStateId,
+      items: _states.map((state) {
+        return DropdownMenuItem<int>(
+          value: state['id'],
+          child: Text(
+            state['name'] ?? 'Unknown',
+            style: GoogleFonts.nunito(color: Color(0xff1A237E)),
+          ),
+        );
+      }).toList(),
+      onChanged: (value) {
+        setState(() {
+          _selectedStateId = value;
+          final selectedState = _states.firstWhere(
+            (s) => s['id'] == value,
+            orElse: () => {'id': value, 'name': 'Unknown'}
+          );
+          _selectedStateName = selectedState['name'];
+          print('State changed to: $value - $_selectedStateName');
+        });
+      },
+      validator: (value) {
+        if (value == null) return 'Please select a state';
+        return null;
+      },
     );
   }
 

@@ -20,7 +20,7 @@ class Loanrecepitscreen1 extends StatefulWidget {
 class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
   final TextEditingController _chitIdController = TextEditingController();
   final TextEditingController _subscriberNameController =
-  TextEditingController();
+      TextEditingController();
   final TextEditingController _familyNameController = TextEditingController();
 
   List<dynamic> _allChitIds = [];
@@ -82,14 +82,26 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
 
       setState(() {
         final cidValue = prefs.get('cid');
-        _cid = (cidValue is int) ? cidValue.toString() : (cidValue is String) ? cidValue : '21472147';
+        _cid = (cidValue is int)
+            ? cidValue.toString()
+            : (cidValue is String)
+            ? cidValue
+            : '21472147';
 
         final ltValue = prefs.get('lt');
         // Updated default value for lt
-        _lt = (ltValue is double) ? ltValue.toString() : (ltValue is String) ? ltValue : '012';
+        _lt = (ltValue is double)
+            ? ltValue.toString()
+            : (ltValue is String)
+            ? ltValue
+            : '012';
 
         final lnValue = prefs.get('ln');
-        _ln = (lnValue is double) ? lnValue.toString() : (lnValue is String) ? lnValue : '123';
+        _ln = (lnValue is double)
+            ? lnValue.toString()
+            : (lnValue is String)
+            ? lnValue
+            : '123';
 
         final deviceIdValue = prefs.get('device_id');
         // Updated default value for device_id
@@ -102,12 +114,12 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
         final nameValue = prefs.get('name');
         _name = (nameValue is String) ? nameValue : '';
 
-       final uidValue = prefs.get('uid');
-      _uid = (uidValue is int)
-          ? uidValue.toString()
-          : (uidValue is String)
-              ? uidValue
-              : '0';
+        final uidValue = prefs.get('uid');
+        _uid = (uidValue is int)
+            ? uidValue.toString()
+            : (uidValue is String)
+            ? uidValue
+            : '0';
         final mobileValue = prefs.get('mobile');
         _mobile = (mobileValue is String) ? mobileValue : '';
 
@@ -116,7 +128,9 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
       });
 
       print('Loaded LoanReceipt1 SharedPreferences:');
-      print('cid: $_cid, lt: $_lt, ln: $_ln, device_id: $_deviceId, token: $_token');
+      print(
+        'cid: $_cid, lt: $_lt, ln: $_ln, device_id: $_deviceId, token: $_token',
+      );
       print('name: $_name, uid: $_uid, mobile: $_mobile, userData: $_userData');
     } catch (e) {
       print('Error loading SharedPreferences: $e');
@@ -166,137 +180,153 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
     }
   }
 
- Future<void> _fetchAllSubscriberNames() async {
-  final Map<String, dynamic> body = {
-    'type': '103',
-    'lt': _lt,
-    'ln': _ln,
-    'device_id': _deviceId,
-    'token': _token,
-    'cid': _cid,
-  };
+  Future<void> _fetchAllSubscriberNames() async {
+    final Map<String, dynamic> body = {
+      'type': '103',
+      'lt': _lt,
+      'ln': _ln,
+      'device_id': _deviceId,
+      'token': _token,
+      'cid': _cid,
+    };
 
-  try {
-    final response = await http.post(
-      Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
-      body: body,
-    );
+    try {
+      final response = await http.post(
+        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        body: body,
+      );
 
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      print('Subscriber Names API Response: $data');
-      
-      if (data['status'] == true && data['data'] != null) {
-        // Convert the response format to match existing structure
-        final List<dynamic> subscriberData = data['data'];
-        final List<Map<String, dynamic>> formattedSubscribers = subscriberData.map((item) {
-          return {
-            'customer_name': item['name'] ?? '', // Changed to use 'name' field
-            'id': item['id']?.toString() ?? '', // Keep id if needed
-          };
-        }).toList();
-        
-        setState(() {
-          _allSubscriberNames = formattedSubscribers;
-        });
-        print('Loaded ${_allSubscriberNames.length} subscriber names');
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        print('Subscriber Names API Response: $data');
+
+        if (data['status'] == true && data['data'] != null) {
+          // Convert the response format to match existing structure
+          final List<dynamic> subscriberData = data['data'];
+          final List<Map<String, dynamic>> formattedSubscribers = subscriberData
+              .map((item) {
+                return {
+                  'customer_name':
+                      item['name'] ?? '', // Changed to use 'name' field
+                  'id': item['id']?.toString() ?? '', // Keep id if needed
+                };
+              })
+              .toList();
+
+          setState(() {
+            _allSubscriberNames = formattedSubscribers;
+          });
+          print('Loaded ${_allSubscriberNames.length} subscriber names');
+        } else {
+          setState(() {
+            _allSubscriberNames = [];
+          });
+        }
       } else {
         setState(() {
           _allSubscriberNames = [];
         });
       }
-    } else {
+    } catch (e) {
+      print('Error fetching subscriber names: $e');
       setState(() {
         _allSubscriberNames = [];
       });
     }
-  } catch (e) {
-    print('Error fetching subscriber names: $e');
-    setState(() {
-      _allSubscriberNames = [];
-    });
-  }
-}  // New method to fetch all family names (groups)
- Future<void> _fetchAllFamilyNames() async {
-  final Map<String, dynamic> body = {
-    'type': '104',
-    'lt': _lt,
-    'ln': _ln,
-    'device_id': _deviceId,
-    'cid': _cid,
-  };
+  } // New method to fetch all family names (groups)
 
-  try {
-    final response = await http.post(
-      Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
-      body: body,
-    );
+  Future<void> _fetchAllFamilyNames() async {
+    final Map<String, dynamic> body = {
+      'type': '104',
+      'lt': _lt,
+      'ln': _ln,
+      'device_id': _deviceId,
+      'cid': _cid,
+    };
 
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      print('Family Names API Response: $data');
-      
-      if (data['error'] == false && data['groups'] != null && data['groups']['data'] != null) {
-        final List<dynamic> groupData = data['groups']['data'];
-        final List<Map<String, dynamic>> formattedGroups = groupData.map((item) {
-          return {
-            'family_name': item['name'] ?? '',
-            'id': item['id']?.toString() ?? '', // This is CRITICAL for the group_id
-            'group_id': item['id']?.toString() ?? '', // Add this as well for compatibility
-          };
-        }).toList();
-        
-        setState(() {
-          _allFamilyNames = formattedGroups;
-        });
-        print('Loaded ${_allFamilyNames.length} family names');
+    try {
+      final response = await http.post(
+        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        body: body,
+      );
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        print('Family Names API Response: $data');
+
+        if (data['error'] == false &&
+            data['groups'] != null &&
+            data['groups']['data'] != null) {
+          final List<dynamic> groupData = data['groups']['data'];
+          final List<Map<String, dynamic>> formattedGroups = groupData.map((
+            item,
+          ) {
+            return {
+              'family_name': item['name'] ?? '',
+              'id':
+                  item['id']?.toString() ??
+                  '', // This is CRITICAL for the group_id
+              'group_id':
+                  item['id']?.toString() ??
+                  '', // Add this as well for compatibility
+            };
+          }).toList();
+
+          setState(() {
+            _allFamilyNames = formattedGroups;
+          });
+          print('Loaded ${_allFamilyNames.length} family names');
+        } else {
+          setState(() {
+            _allFamilyNames = [];
+          });
+        }
       } else {
         setState(() {
           _allFamilyNames = [];
         });
       }
-    } else {
+    } catch (e) {
+      print('Error fetching family names: $e');
       setState(() {
         _allFamilyNames = [];
       });
     }
-  } catch (e) {
-    print('Error fetching family names: $e');
+  }
+
+  void _filterCustomers(String searchTerm, String searchField) {
+    List<dynamic> results = [];
+    if (searchTerm.isEmpty) {
+      results = [];
+    } else {
+      if (searchField == 'loan_id') {
+        results = _allChitIds.where((customer) {
+          return (customer['loan_id'] ?? '').toString().startsWith(searchTerm);
+        }).toList();
+      } else if (searchField == 'name') {
+        results = _allSubscriberNames.where((customer) {
+          return (customer['customer_name'] ??
+                  '') // This now contains the 'name' from API
+              .toString()
+              .toLowerCase()
+              .contains(searchTerm.toLowerCase());
+        }).toList();
+      }
+    }
     setState(() {
-      _allFamilyNames = [];
+      _foundCustomers = results;
     });
   }
-} void _filterCustomers(String searchTerm, String searchField) {
-  List<dynamic> results = [];
-  if (searchTerm.isEmpty) {
-    results = [];
-  } else {
-    if (searchField == 'loan_id') {
-      results = _allChitIds.where((customer) {
-        return (customer['loan_id'] ?? '').toString().startsWith(searchTerm);
-      }).toList();
-    } else if (searchField == 'name') {
-      results = _allSubscriberNames.where((customer) {
-        return (customer['customer_name'] ?? '') // This now contains the 'name' from API
-            .toString()
-            .toLowerCase()
-            .contains(searchTerm.toLowerCase());
-      }).toList();
-    }
-  }
-  setState(() {
-    _foundCustomers = results;
-  });
-}  void _filterFamilyNames(String searchTerm) {
+
+  void _filterFamilyNames(String searchTerm) {
     List<dynamic> results = [];
     if (searchTerm.isEmpty) {
       results = [];
     } else {
       results = _allFamilyNames.where((family) {
-        return (family['family_name'] ?? '')
-            .toString()
-            .toLowerCase()
-            .contains(searchTerm.toLowerCase());
+        return (family['family_name'] ?? '').toString().toLowerCase().contains(
+          searchTerm.toLowerCase(),
+        );
       }).toList();
     }
     setState(() {
@@ -309,14 +339,15 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
     print('Selected Customer Data: $customer');
     print('Search Type: $_activeSearchField');
     print('Available Keys: ${customer.keys.join(', ')}');
-    
+
     setState(() {
       if (customer.containsKey('loan_id')) {
         _chitIdController.text = (customer['loan_id'] ?? '').toString();
         _subscriberNameController.text = '';
         _familyNameController.text = '';
       } else if (customer.containsKey('customer_name')) {
-        _subscriberNameController.text = (customer['customer_name'] ?? '').toString();
+        _subscriberNameController.text = (customer['customer_name'] ?? '')
+            .toString();
         _chitIdController.text = '';
         _familyNameController.text = '';
       } else if (customer.containsKey('family_name')) {
@@ -365,10 +396,13 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
         itemBuilder: (context, index) {
           final customer = _foundCustomers[index];
           String displayText = '';
-          
+
           // Determine display text based on active search field
           if (_activeSearchField == 'loan_id') {
-            displayText = (customer['loan_id'] ?? '').toString();
+            final id = (customer['loan_id'] ?? '').toString();
+            final name = (customer['name'] ?? customer['customer_name'] ?? '')
+                .toString();
+            displayText = "$id | $name";
           } else if (_activeSearchField == 'name') {
             displayText = (customer['customer_name'] ?? '').toString();
           } else if (_activeSearchField == 'family_name') {
@@ -400,10 +434,7 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
                 child: ListTile(
                   selected: _selectedIndex == index,
                   selectedTileColor: const Color(0xff1A237E).withOpacity(0.2),
-                  title: Text(
-                    displayText,
-                    style: GoogleFonts.nunito(),
-                  ),
+                  title: Text(displayText, style: GoogleFonts.nunito()),
                 ),
               ),
             ),
@@ -434,7 +465,7 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
                   cid: _cid,
                 ),
               ),
-                  (route) => false,
+              (route) => false,
             );
           },
         ),
@@ -471,8 +502,10 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  contentPadding:
-                  const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 10,
+                  ),
                 ),
               ),
               if (_foundCustomers.isNotEmpty && _activeSearchField == 'loan_id')
@@ -504,8 +537,10 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  contentPadding:
-                  const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 10,
+                  ),
                 ),
               ),
               if (_foundCustomers.isNotEmpty && _activeSearchField == 'name')
@@ -537,11 +572,14 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  contentPadding:
-                  const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 10,
+                  ),
                 ),
               ),
-              if (_foundCustomers.isNotEmpty && _activeSearchField == 'family_name')
+              if (_foundCustomers.isNotEmpty &&
+                  _activeSearchField == 'family_name')
                 _buildCustomerList(height: height),
             ],
           ),

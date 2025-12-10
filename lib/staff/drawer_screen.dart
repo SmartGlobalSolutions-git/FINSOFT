@@ -2,28 +2,28 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:microfinsoft_flutter/staff/menu_screens/ENROLLEMENT/createtempid.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/ENROLLEMENT/enrollmentscreen.dart';
-import 'package:microfinsoft_flutter/staff/menu_screens/ENROLLEMENT/newsubcriber.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/ENROLLEMENT/newcustomer.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/HOME/attendanceapprove.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/HOME/staffdashboard.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/RECEPIT/viewchit.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/RECEPIT/viewloan.dart';
-import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/loanreport1.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/loancollectionreport1.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/rootaudit.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/subscriberreport.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/tempidreport1.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/verification.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/VIEW&STATEMENT/loanstatement.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/VIEW&STATEMENT/ministatement.dart';
-import 'package:microfinsoft_flutter/staff/menu_screens/VIEW&STATEMENT/passbookcheck.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/VIEW&STATEMENT/passbookcheck.dart' hide LedgerView;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:device_info_plus/device_info_plus.dart';
 import 'loginscreen.dart';
-import 'menu_screens/BALANCE/chitbalance.dart';
-import 'menu_screens/BALANCE/familyblance.dart';
-import 'menu_screens/BALANCE/subscriberbalance.dart';
+import 'menu_screens/BALANCE/Loanbalance.dart';
+import 'menu_screens/BALANCE/group_balance.dart';
+import 'menu_screens/BALANCE/customerbalance.dart';
 import 'menu_screens/ENROLLEMENT/groupassign.dart';
 import 'menu_screens/HOME/attendance.dart';
 import 'menu_screens/OTHERS/printer_setup.dart';
@@ -32,7 +32,7 @@ import 'menu_screens/RECEPIT/chitrecepitscreen1.dart';
 import 'menu_screens/RECEPIT/loanrecepitscreen1.dart';
 import 'menu_screens/REPORT/chitcollectionreport1.dart';
 import 'menu_screens/REPORT/expenses.dart';
-import 'menu_screens/VIEW&STATEMENT/ledgerextarct.dart';
+import 'menu_screens/VIEW&STATEMENT/Loanrepayment.dart';
 import 'menu_screens/VIEW&STATEMENT/ledgerview.dart';
 
 class DrawerScreen extends StatefulWidget {
@@ -638,9 +638,9 @@ class _DrawerScreenState extends State<DrawerScreen> {
                         title: 'VIEW & STATEMENT',
                         menuItems: [
                           menuRow(Icons.account_balance_outlined, 'Ledger View', const LedgerView(), section: 'VIEW & STATEMENT'),
-                         // menuRow(Icons.text_snippet_outlined, 'Ledger Extract', const extractreport(), section: 'VIEW & STATEMENT'),
+                          menuRow(Icons.text_snippet_outlined, 'Loan Re-Payment Schedule', const extractreport(), section: 'VIEW & STATEMENT'),
                           menuRow(Icons.description_outlined, 'Mini Statement', MiniStatementScreen(), section: 'VIEW & STATEMENT'),
-                          menuRow(Icons.payments_outlined, 'Loan Re-Payment Schedule', passbookcheck(), section: 'VIEW & STATEMENT'),
+                         // menuRow(Icons.payments_outlined, 'Loan Re-Payment Schedule', passbookcheck(), section: 'VIEW & STATEMENT'),
                           menuRow(Icons.insert_drive_file_outlined, 'Loan Statement', ChitStatementScreen(), section: 'VIEW & STATEMENT'),
                           
                         ],
@@ -661,9 +661,9 @@ class _DrawerScreenState extends State<DrawerScreen> {
                         title: 'ENROLLMENT',
                         menuItems: [
                           menuRow(Icons.person_add_alt_outlined, 'New Customer', NewSubscriberScreen(), section: 'ENROLLMENT'),
-                          // menuRow(Icons.qr_code_2_outlined, 'Create Temp ID / Loan ID', CreateTempIDScreen(), section: 'ENROLLMENT'),
+                           menuRow(Icons.qr_code_2_outlined, 'Create Loan ID', CreateTempIDScreen(), section: 'ENROLLMENT'),
                           // menuRow(Icons.groups_2_outlined, 'Group Assign', GroupAssignScreen(), section: 'ENROLLMENT'),
-                          menuRow(Icons.assignment_outlined, 'New Loan', EnrollmentHomePage(), section: 'ENROLLMENT'),
+                         // menuRow(Icons.assignment_outlined, 'New Loan', EnrollmentHomePage(), section: 'ENROLLMENT'),
                         ],
                       ),
                        _buildCollapsibleSection(

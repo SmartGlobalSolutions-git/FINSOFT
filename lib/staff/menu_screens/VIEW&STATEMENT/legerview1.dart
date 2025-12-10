@@ -49,8 +49,10 @@ class _LedgerView1State extends State<LedgerView1> {
       String token = prefs.getString("token") ?? "static_token";
       String cid = prefs.getString("cid") ?? "static_cid";
 
-      const url = "https://chitsoft.in/wapp/api/chit_api/";
+      // New API endpoint
+      const url = "https://microfinsoft.com/wapp/api/mobile/";
 
+      // Updated request with new parameters
       final response = await http.post(
         Uri.parse(url),
         body: {
@@ -58,10 +60,10 @@ class _LedgerView1State extends State<LedgerView1> {
           "ln": ln,
           "device_id": deviceId,
           "cid": cid,
-          "type": "60",
+          "type": "107", // Changed from "60" to "107"
           "token": token,
-          "chit_id": widget.chitId,
-          "name": widget.subscriberName,
+          "loan_id": widget.chitId, // Using chitId as loan_id
+          "loan_name": widget.subscriberName, // Using subscriberName as loan_name
         },
       );
 
@@ -69,9 +71,25 @@ class _LedgerView1State extends State<LedgerView1> {
         final jsonResponse = json.decode(response.body);
         print("data:$jsonResponse");
 
-        if (jsonResponse["status"] == true && jsonResponse["data"] != null) {
+        // Updated to match new response structure
+        if (jsonResponse["status"] == true && jsonResponse["header"] != null) {
+          // Transform the new response structure to match existing UI expectations
+          // The UI expects data in ledgerData["customer_info"] and ledgerData["transactions"]
           setState(() {
-            ledgerData = jsonResponse["data"];
+            ledgerData = {
+              "customer_info": {
+                "sub_name": jsonResponse["header"]["loan_name"] ?? "",
+                "group_info": jsonResponse["header"]["loan_type"] ?? "",
+                "cd_date": jsonResponse["header"]["from_date"] ?? "",
+                "td_date": jsonResponse["header"]["to_date"] ?? "",
+                "ticket_no": jsonResponse["header"]["loan_id"] ?? "",
+                "chit_id": jsonResponse["header"]["loan_id"] ?? "",
+              },
+              "transactions": jsonResponse["transactions"] ?? [],
+              "summary": {
+                "total_collection": jsonResponse["transactions"]?.last["total"]?.toString() ?? "0",
+              }
+            };
             isLoading = false;
           });
         } else {
@@ -84,6 +102,7 @@ class _LedgerView1State extends State<LedgerView1> {
         setState(() => isLoading = false);
       }
     } catch (e) {
+      print("Error fetching ledger data: $e");
       setState(() => isLoading = false);
     }
   }
@@ -173,7 +192,7 @@ class _LedgerView1State extends State<LedgerView1> {
     );
   }
 
-  /// Generate PDF
+  /// Generate PDF - Updated for new data structure
   Future<File> _generatePdf() async {
     final pdf = pw.Document();
     final transactions = ledgerData?["transactions"] ?? [];
@@ -191,17 +210,19 @@ class _LedgerView1State extends State<LedgerView1> {
                       fontSize: 20, fontWeight: pw.FontWeight.bold)),
               pw.SizedBox(height: 15),
               pw.Text(
-                  "Name: ${ledgerData?["customer_info"]["sub_name"] ?? ""} | Group: ${ledgerData?["customer_info"]["group_info"] ?? ""}"),
+                  "Name: ${ledgerData?["customer_info"]["sub_name"] ?? ""} | Loan Type: ${ledgerData?["customer_info"]["group_info"] ?? ""}"),
               pw.Text(
-                  "CD: ${ledgerData?["customer_info"]["cd_date"] ?? ""} | TD: ${ledgerData?["customer_info"]["td_date"] ?? ""}"),
+                  "From Date: ${ledgerData?["customer_info"]["cd_date"] ?? ""} | To Date: ${ledgerData?["customer_info"]["td_date"] ?? ""}"),
+              pw.Text(
+                  "Loan ID: ${ledgerData?["customer_info"]["ticket_no"] ?? ""}"),
               pw.SizedBox(height: 10),
               pw.Table.fromTextArray(
                 headers: [
                   "Sno",
                   "Date",
-                  "Receipt No",
                   "Type",
-                  "Collection",
+                //  "Debit",
+                  "Credit",
                   "Total",
                 ],
                 data: [
@@ -209,9 +230,9 @@ class _LedgerView1State extends State<LedgerView1> {
                     [
                       tx["sno"]?.toString() ?? "",
                       tx["date"]?.toString() ?? "",
-                      tx["receipt_no"]?.toString() ?? "",
-                      tx["transaction_type"]?.toString() ?? "",
-                      tx["collection"]?.toString() ?? "",
+                      tx["type"]?.toString() ?? "",
+                     // tx["debit"]?.toString() ?? "",
+                      tx["credit"]?.toString() ?? "",
                       tx["total"]?.toString() ?? "",
                     ]
                 ],
@@ -300,26 +321,24 @@ class _LedgerView1State extends State<LedgerView1> {
                               ledgerData!["customer_info"]["sub_name"]
                                       ?.toString() ??
                                   "",
-                              "CD:",
+                              "From Date:",
                               ledgerData!["customer_info"]["cd_date"] ?? "",
                             ),
                             _buildInfoRow(
                               width,
-                              "Ticket NO:",
+                              "Loan ID:",
                               ledgerData!["customer_info"]["ticket_no"]
                                       ?.toString() ??
                                   "",
-                              "TD:",
+                              "To Date:",
                               ledgerData!["customer_info"]["td_date"] ?? "",
                             ),
                             _buildInfoRow(
                               width,
-                              "Group No:",
+                              "Loan Type:",
                               ledgerData!["customer_info"]["group_info"] ?? "",
-                              "Chit Id:",
-                              ledgerData!["customer_info"]["chit_id"]
-                                      ?.toString() ??
-                                  "",
+                              "",
+                              "",
                             ),
                           ],
                         ),
@@ -340,7 +359,7 @@ class _LedgerView1State extends State<LedgerView1> {
                                 columnWidths: const {
                                   0: FixedColumnWidth(50),
                                   1: FixedColumnWidth(90),
-                                  2: FixedColumnWidth(90),
+                                  2: FixedColumnWidth(120),
                                   3: FixedColumnWidth(120),
                                   4: FixedColumnWidth(120),
                                   5: FixedColumnWidth(120),
@@ -356,13 +375,16 @@ class _LedgerView1State extends State<LedgerView1> {
                                       _buildCell(width, "Date",
                                           weight: FontWeight.bold,
                                           color: Colors.white),
-                                      _buildCell(width, "Recipt No",
-                                          weight: FontWeight.bold,
-                                          color: Colors.white),
                                       _buildCell(width, "Type",
                                           weight: FontWeight.bold,
                                           color: Colors.white),
-                                      _buildCell(width, "Collection",
+                                      // _buildCell(width, "Debit",
+                                      //     weight: FontWeight.bold,
+                                      //     color: Colors.white),
+                                      _buildCell(width, "Receipt No",
+                                          weight: FontWeight.bold,
+                                          color: Colors.white),
+                                      _buildCell(width, "Credit",
                                           weight: FontWeight.bold,
                                           color: Colors.white),
                                       _buildCell(width, "Total",
@@ -385,11 +407,13 @@ class _LedgerView1State extends State<LedgerView1> {
                                         _buildCell(
                                             width, tx["date"]?.toString() ?? ""),
                                         _buildCell(width,
+                                            tx["type"]?.toString() ?? ""),
+                                        // _buildCell(width,
+                                        //     tx["debit"]?.toString() ?? ""),
+                                         _buildCell(width,
                                             tx["receipt_no"]?.toString() ?? ""),
                                         _buildCell(width,
-                                            tx["transaction_type"]?.toString() ?? ""),
-                                        _buildCell(width,
-                                            tx["collection"]?.toString() ?? ""),
+                                            tx["credit"]?.toString() ?? ""),
                                         _buildCell(
                                             width, tx["total"]?.toString() ?? ""),
                                       ],

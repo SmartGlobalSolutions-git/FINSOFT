@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
+import 'package:microfinsoft_flutter/staff/menu_screens/RECEPIT/loanrecepitscreen1.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class Loanrecepitscreen3 extends StatefulWidget {
@@ -119,73 +120,79 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
     });
   }
 }
-  Future<void> _saveReceiptData() async {
-    if (_uid == null) return;
-    if (!mounted) return;
+ Future<void> _saveReceiptData() async {
+  if (_uid == null) return;
+  if (!mounted) return;
 
-    setState(() => _isLoading = true);
-    _savedReceipts.clear();
-    const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+  setState(() => _isLoading = true);
+  _savedReceipts.clear();
+  const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
 
-    try {
-      for (var item in widget.selectedLoans) {
-        final loan = item['loan'] as Map<String, dynamic>;
-        final amount = item['amount'] as String;
-        final balanceAmount = item['balance_amount']?.toString() ?? amount;
+  try {
+    for (var item in widget.selectedLoans) {
+      final loan = item['loan'] as Map<String, dynamic>;
+      final amount = item['amount'] as String;
+      final balanceAmount = item['balance_amount']?.toString() ?? amount;
 
-        final response = await http.post(
-          Uri.parse(apiUrl),
-          headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-          body: {
-            'type': '110',
-            'lt': _lt,
-            'ln': _ln,
-            'device_id': _deviceId,
-            'token': _token,
-            'cid': _cid,
-            'bid': _bid,
-            'amount': amount,
-            'bal_amt': balanceAmount,
-            'pay_type': payTypeId.toString(),
-            'uid': _uid.toString(),
-            'pay_acc': _defAcc,
-            'loan_id': loan['loan_id'].toString(),
-            'remark': remarksController.text.isNotEmpty
-                ? remarksController.text
-                : 'Payment Received',
-          },
-        );
+      final response = await http.post(
+        Uri.parse(apiUrl),
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: {
+          'type': '110',
+          'lt': _lt,
+          'ln': _ln,
+          'device_id': _deviceId,
+          'token': _token,
+          'cid': _cid,
+          'bid': _bid,
+          'amount': amount,
+          'bal_amt': balanceAmount,
+          'pay_type': payTypeId.toString(),
+          'uid': _uid.toString(),
+          'pay_acc': _defAcc,
+          'loan_id': loan['loan_id'].toString(),
+          'remark': remarksController.text.isNotEmpty
+              ? remarksController.text
+              : 'Payment Received',
+        },
+      );
 
-        if (response.statusCode == 200) {
-          final data = jsonDecode(response.body);
-          if (data['status'] == 'success') {
-            _savedReceipts.add(data['receipt_data']);
-          }
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['status'] == 'success') {
+          _savedReceipts.add(data['receipt_data']);
         }
       }
-
-      if (!mounted) return;
-      setState(() => _isSaved = true);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${_savedReceipts.length} receipt(s) saved successfully',
-          ),
-          backgroundColor: Colors.green,
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
     }
-  }
 
+    if (!mounted) return;
+
+    setState(() => _isSaved = true);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${_savedReceipts.length} receipt(s) saved successfully'),
+        backgroundColor: Colors.green,
+      ),
+    );
+
+    // NEW: After SAVE → Go directly to Loanrecepitscreen1
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const Loanrecepitscreen1()),
+      (route) => false,
+    );
+
+  } catch (e) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+      );
+    }
+  } finally {
+    if (mounted) setState(() => _isLoading = false);
+  }
+}
   Future<void> _printReceipts() async {
     final printerService = PrinterService.instance;
 
@@ -241,11 +248,19 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
     }
   }
 
-  Future<void> _saveAndPrint() async {
-    if (!_isSaved) await _saveReceiptData();
-    if (_isSaved && _savedReceipts.isNotEmpty) await _printReceipts();
-  }
+ Future<void> _saveAndPrint() async {
+  if (!_isSaved) await _saveReceiptData();
+  if (_isSaved && _savedReceipts.isNotEmpty) await _printReceipts();
 
+  // NEW: After Save & Print → Go to Loanrecepitscreen1
+  if (mounted) {
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const Loanrecepitscreen1()),
+      (route) => false,
+    );
+  }
+}
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.of(context).size.width;
