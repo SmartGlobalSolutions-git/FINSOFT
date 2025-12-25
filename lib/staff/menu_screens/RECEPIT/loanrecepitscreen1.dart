@@ -521,7 +521,7 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
               const SizedBox(height: 10),
 
               Text(
-                "Subscriber Name",
+                "Customer Name",
                 style: GoogleFonts.nunito(
                   color: const Color(0xff1A237E),
                   fontWeight: FontWeight.bold,

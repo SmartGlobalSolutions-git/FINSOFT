@@ -36,12 +36,18 @@ class _MiniStatementScreenState extends State<MiniStatementScreen> {
   Timer? _debounce;
   String? searchError;
 
+  // FIX: Add flag to control suggestion fetching
+  bool shouldFetchSuggestions = true;
+
   @override
   void initState() {
     super.initState();
     _loadStoredData();
 
     _chitIdController.addListener(() {
+      // FIX: Check if suggestions should be fetched
+      if (!shouldFetchSuggestions) return;
+
       final text = _chitIdController.text.trim();
 
       setState(() {
@@ -74,6 +80,9 @@ class _MiniStatementScreenState extends State<MiniStatementScreen> {
   }
 
   Future<void> _fetchSuggestions(String searchText) async {
+    // FIX: Check if suggestions should be fetched
+    if (!shouldFetchSuggestions) return;
+    
     if (searchText.isEmpty) {
       setState(() {
         searchSuggestions = [];
@@ -145,13 +154,22 @@ class _MiniStatementScreenState extends State<MiniStatementScreen> {
   }
 
   void _onSuggestionSelected(Map<String, dynamic> suggestion) {
+    // FIX: Disable suggestion fetching temporarily
+    shouldFetchSuggestions = false;
+    
     _chitIdController.text = suggestion['loan_id']?.toString().trim() ?? "";
 
     setState(() {
       searchSuggestions = [];
       searchError = null;
     });
+    
+    // FIX: Re-enable suggestions after a delay (like in Loanbalance.dart)
+    Future.delayed(const Duration(milliseconds: 300), () {
+      shouldFetchSuggestions = true;
+    });
   }
+
   Future<void> _loadStoredData() async {
     final prefs = await SharedPreferences.getInstance();
 
@@ -367,6 +385,7 @@ class _MiniStatementScreenState extends State<MiniStatementScreen> {
       errorMessage = '';
       searchSuggestions = [];
       searchError = null;
+      shouldFetchSuggestions = true; // FIX: Reset the flag when refreshing
     });
   }
 
@@ -407,6 +426,7 @@ class _MiniStatementScreenState extends State<MiniStatementScreen> {
     if (transId == null) return 'N/A';
     return transId.toString().padLeft(6, '0');
   }
+  
   @override
   Widget build(BuildContext context) {
     final height = MediaQuery.of(context).size.height;

@@ -397,7 +397,8 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final primary = const Color(0xFF1A237E);
     return Scaffold(
-      backgroundColor: primary,
+      backgroundColor: Colors.white,
+
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
         child: Column(
@@ -425,9 +426,21 @@ class _LoginScreenState extends State<LoginScreen> {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: Colors.white,
+                gradient: const LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [Color(0xFF6E4297), Color(0xFFBC5EBE)],
+                ),
                 borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black26,
+                    blurRadius: 8,
+                    offset: Offset(0, 4),
+                  ),
+                ],
               ),
+
               child: Form(
                 key: _formKey,
                 child: AutofillGroup(
@@ -437,7 +450,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       Text(
                         "Login",
                         style: GoogleFonts.nunito(
-                          color: primary,
+                          color: Colors.white,
+
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
@@ -451,6 +465,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           AutofillHints.name,
                         ],
                         decoration: InputDecoration(
+                          filled: true,
+                          fillColor: Colors.white,
                           hintText: "User name",
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
@@ -467,6 +483,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         obscureText: _obscurePassword,
                         autofillHints: const [AutofillHints.password],
                         decoration: InputDecoration(
+                          filled: true,
+                          fillColor: Colors.white,
                           hintText: "Enter Password",
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
@@ -488,30 +506,31 @@ class _LoginScreenState extends State<LoginScreen> {
                         textInputAction: TextInputAction.done,
                       ),
                       const SizedBox(height: 10),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const Forgotpassword(),
-                              ),
-                            );
-                          },
-                          child: Text(
-                            "Forgot password?",
-                            style: GoogleFonts.nunito(color: primary),
-                          ),
-                        ),
-                      ),
+                      // Align(
+                      //   alignment: Alignment.centerRight,
+                      //   child: TextButton(
+                      //     onPressed: () {
+                      //       Navigator.push(
+                      //         context,
+                      //         MaterialPageRoute(
+                      //           builder: (_) => const Forgotpassword(),
+                      //         ),
+                      //       );
+                      //     },
+                      //     child: Text(
+                      //       "Forgot password?",
+                      //       style: GoogleFonts.nunito(color: Colors.white),
+                      //     ),
+                      //   ),
+                      // ),
                       const SizedBox(height: 10),
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton(
                           onPressed: _isLoading ? null : _login,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: primary,
+                            backgroundColor: Colors.white,
+
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
@@ -524,39 +543,40 @@ class _LoginScreenState extends State<LoginScreen> {
                               : const Text(
                                   "Login",
                                   style: TextStyle(
-                                    color: Colors.white,
+                                    color: Color(0xFFAE06D5),
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                         ),
                       ),
                       const SizedBox(height: 15),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            "Don't have an account? ",
-                            style: GoogleFonts.nunito(color: Colors.black87),
-                          ),
-                          GestureDetector(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const RegisterScreen(),
-                                ),
-                              );
-                            },
-                            child: Text(
-                              "Register Now",
-                              style: GoogleFonts.nunito(
-                                color: primary,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      // Row(
+                      //   mainAxisAlignment: MainAxisAlignment.center,
+                      //   children: [
+                      //     Text(
+                      //       "Don't have an account? ",
+                      //       style: GoogleFonts.nunito(color: Colors.white),
+                      //     ),
+                      //     // GestureDetector(
+                      //     //   onTap: () {
+                      //     //     Navigator.push(
+                      //     //       context,
+                      //     //       MaterialPageRoute(
+                      //     //         builder: (_) => const RegisterScreen(),
+                      //     //       ),
+                      //     //     );
+                      //     //   },
+                      //     //   child: Text(
+                      //     //     "Register Now",
+                      //     //     style: GoogleFonts.nunito(
+                      //     //       color: Colors.white,
+
+                      //     //       fontWeight: FontWeight.bold,
+                      //     //     ),
+                      //     //   ),
+                      //     // ),
+                      //   ],
+                      // ),
                     ],
                   ),
                 ),
@@ -565,7 +585,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 40),
             Text(
               "By logging in, you agree to our Terms & Privacy Policy",
-              style: GoogleFonts.nunito(color: Colors.white70, fontSize: 12),
+              style: GoogleFonts.nunito(color: Color(0xFFAE06D5), fontSize: 12),
             ),
           ],
         ),

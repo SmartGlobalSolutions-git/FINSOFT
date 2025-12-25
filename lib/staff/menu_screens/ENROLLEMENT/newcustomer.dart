@@ -308,6 +308,7 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
         'pincode': _pincodeController.text.trim(),
         'district': _selectedDistrictId.toString(),
         'state': _selectedStateId.toString(),
+        'uid': _uid,
       };
 
       print("🔍 API Request Body:");
@@ -396,27 +397,29 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
     return null;
   }
 
-  String? _validateAadhar(String? value) {
-    // optional field
-    if (value != null && value.isNotEmpty) {
-      if (value.length != 12) return 'Aadhar number must be 12 digits';
-      if (!RegExp(r'^[0-9]+$').hasMatch(value)) {
-        return 'Aadhar number must contain only digits';
-      }
-    }
-    return null;
+ String? _validateAadhar(String? value) {
+  if (value == null || value.isEmpty) {
+    return 'Aadhar number is required';
   }
+  if (value.length != 12) {
+    return 'Aadhar number must be 12 digits';
+  }
+  if (!RegExp(r'^[0-9]{12}$').hasMatch(value)) {
+    return 'Aadhar number must contain only digits';
+  }
+  return null;
+}
 
-  String? _validatePAN(String? value) {
-    // optional field
-    if (value != null && value.isNotEmpty) {
-      if (value.length != 10) return 'PAN number must be 10 characters';
-      if (!RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]{1}$').hasMatch(value)) {
-        return 'PAN number must be in format: ABCDE1234F';
-      }
-    }
-    return null;
+String? _validatePAN(String? value) {
+  if (value == null || value.isEmpty) {
+    return 'PAN number is required';
   }
+  if (!RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]$').hasMatch(value)) {
+    return 'PAN format should be ABCDE1234F';
+  }
+  return null;
+}
+
 
   @override
   Widget build(BuildContext context) {
@@ -450,14 +453,14 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
                       fontSize: width * 0.045, color: Colors.black)),
               SizedBox(height: height * 0.02),
 
-              _buildTextField("Aadhar No (optional)", width,
+              _buildTextField("Aadhar No", width,
                   controller: _aadharController,
                   validator: _validateAadhar,
                   keyboardType: TextInputType.number,
                   maxLength: 12),
               SizedBox(height: height * 0.015),
 
-              _buildTextField("PAN No (optional)", width,
+              _buildTextField("PAN No", width,
                   controller: _panController,
                   validator: _validatePAN,
                   maxLength: 10),

@@ -88,10 +88,10 @@ class _DashboardState extends State<Dashboard> {
   bool _showApprovalPopup = false;
   bool _redirectingToAttendance = false;
   String uid = "";
-  
+
   // Track if we're already showing waiting for approval popup
   bool _showingWaitingForApproval = false;
-  
+
   // Track if we're already showing attendance approval popup
   bool _showingAttendanceApproval = false;
 
@@ -162,9 +162,9 @@ class _DashboardState extends State<Dashboard> {
       _loadDashboardData();
       _loadBusinessReportData();
       _loadBranchReportData();
-      
+
       _checkPendingApproval();
-      
+
       // Start token monitoring immediately
       _startTokenMonitor();
     });
@@ -180,23 +180,24 @@ class _DashboardState extends State<Dashboard> {
   Future<void> _checkUserRole() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      
+
       debugPrint("🔍 STARTING ROLE CHECK...");
-      
+
       final roleIdFromPrefs = prefs.getInt('role') ?? 0;
       if (roleIdFromPrefs > 0) {
         _userRoleId = roleIdFromPrefs;
         debugPrint("✅ Role from SharedPreferences: $_userRoleId");
       } else {
         if (widget.userData != null) {
-          if (widget.userData['user'] != null && widget.userData['user'] is Map) {
+          if (widget.userData['user'] != null &&
+              widget.userData['user'] is Map) {
             final roleFromUserObj = widget.userData['user']['role'];
             if (roleFromUserObj != null) {
               _userRoleId = int.tryParse(roleFromUserObj.toString()) ?? 0;
               debugPrint("✅ Role from widget.userData['user']: $_userRoleId");
             }
           }
-          
+
           if (_userRoleId == 0) {
             final roleDirect = widget.userData['role'];
             if (roleDirect != null) {
@@ -204,12 +205,14 @@ class _DashboardState extends State<Dashboard> {
               debugPrint("✅ Role from widget.userData direct: $_userRoleId");
             }
           }
-          
+
           if (_userRoleId == 0) {
             final roleIdField = widget.userData['role_id'];
             if (roleIdField != null) {
               _userRoleId = int.tryParse(roleIdField.toString()) ?? 0;
-              debugPrint("✅ Role from widget.userData['role_id']: $_userRoleId");
+              debugPrint(
+                "✅ Role from widget.userData['role_id']: $_userRoleId",
+              );
             }
           }
         }
@@ -225,11 +228,15 @@ class _DashboardState extends State<Dashboard> {
         debugPrint("⚠️ No role found, defaulting to: $_userRoleId");
       }
 
-      debugPrint("🔍 COMPLETE USER DATA STRUCTURE KEYS: ${widget.userData?.keys.toList() ?? 'null'}");
+      debugPrint(
+        "🔍 COMPLETE USER DATA STRUCTURE KEYS: ${widget.userData?.keys.toList() ?? 'null'}",
+      );
       if (widget.userData?['user'] != null && widget.userData?['user'] is Map) {
-        debugPrint("🔍 USER OBJECT KEYS: ${(widget.userData?['user'] as Map).keys.toList()}");
+        debugPrint(
+          "🔍 USER OBJECT KEYS: ${(widget.userData?['user'] as Map).keys.toList()}",
+        );
       }
-      
+
       setState(() {
         if (_userRoleId == 1) {
           _showBusinessReports = true;
@@ -242,9 +249,11 @@ class _DashboardState extends State<Dashboard> {
           _showCollectionReports = true;
         }
       });
-      
+
       debugPrint("🎯 FINAL - User Role ID: $_userRoleId");
-      debugPrint("📊 Report Visibility - Business: $_showBusinessReports, Collection: $_showCollectionReports");
+      debugPrint(
+        "📊 Report Visibility - Business: $_showBusinessReports, Collection: $_showCollectionReports",
+      );
     } catch (e) {
       debugPrint("❌ Error checking user role: $e");
       setState(() {
@@ -258,7 +267,7 @@ class _DashboardState extends State<Dashboard> {
   void _checkPendingApproval() async {
     final prefs = await SharedPreferences.getInstance();
     final hasPendingApproval = prefs.getBool('has_pending_approval') ?? false;
-    
+
     if (hasPendingApproval && mounted) {
       setState(() {
         _showApprovalPopup = true;
@@ -311,7 +320,6 @@ class _DashboardState extends State<Dashboard> {
       }
 
       debugPrint("✅ Loaded LED ID: $ledId");
-
     } catch (e) {
       uid = widget.uid;
       ledId = "";
@@ -405,7 +413,7 @@ class _DashboardState extends State<Dashboard> {
 
     try {
       final body = {
-        "type": "112",
+        "type": "145",
         "uid": uid.isNotEmpty ? uid : userId,
         "cid": userCid,
         "device_id": deviceId,
@@ -416,7 +424,7 @@ class _DashboardState extends State<Dashboard> {
       debugPrint("🔄 COMPANY SWITCH API 112 CALL ===> $body");
 
       final response = await http.post(
-        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+        Uri.parse("https://microfinsoft.com/wapp/api/mobile/"),
         body: body,
       );
 
@@ -435,15 +443,15 @@ class _DashboardState extends State<Dashboard> {
 
           activeCompanyName = _selectedCompany!.companyName;
         } else {
-          activeCompanyName ;
+          activeCompanyName;
         }
       } else {
-        activeCompanyName ;
+        activeCompanyName;
         _companies = [];
       }
     } catch (e) {
       debugPrint("Company API Error: $e");
-      activeCompanyName ;
+      activeCompanyName;
       _companies = [];
     } finally {
       setState(() => _isLoadingCompanies = false);
@@ -479,14 +487,15 @@ class _DashboardState extends State<Dashboard> {
       setState(() => _isSwitchingCompany = true);
 
       final switchResponse = await _callCompanySwitchAPI(company.cid);
-      
+
       if (switchResponse['success'] == true) {
         await _updateSharedPreferences(switchResponse, company);
-        
+
         setState(() {
           userCid = company.cid;
           uid = switchResponse['userData']['uid']?.toString() ?? company.uid;
-          ledId = switchResponse['userData']['led_id']?.toString() ?? company.ledId;
+          ledId =
+              switchResponse['userData']['led_id']?.toString() ?? company.ledId;
           activeCompanyName = company.companyName;
           _selectedCompany = company;
           showProfileMenu = false;
@@ -501,14 +510,18 @@ class _DashboardState extends State<Dashboard> {
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Failed to switch company: ${switchResponse['message']}")),
+          SnackBar(
+            content: Text(
+              "Failed to switch company: ${switchResponse['message']}",
+            ),
+          ),
         );
       }
     } catch (e) {
       debugPrint("Company switch error: $e");
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Error switching company: $e")),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text("Error switching company: $e")));
     } finally {
       setState(() => _isSwitchingCompany = false);
     }
@@ -517,7 +530,7 @@ class _DashboardState extends State<Dashboard> {
   Future<Map<String, dynamic>> _callCompanySwitchAPI(String newCid) async {
     try {
       final body = {
-        "type": "112",
+        "type": "145",
         "cid": newCid,
         "lt": lt,
         "ln": ln,
@@ -528,7 +541,7 @@ class _DashboardState extends State<Dashboard> {
       debugPrint("🔄 COMPANY SWITCH API 112 CALL ===> $body");
 
       final response = await http.post(
-        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+        Uri.parse("https://microfinsoft.com/wapp/api/mobile/"),
         body: body,
       );
 
@@ -570,27 +583,39 @@ class _DashboardState extends State<Dashboard> {
       }
     } catch (e) {
       debugPrint("❌ Company switch API error: $e");
-      return {
-        "success": false,
-        "message": e.toString(),
-      };
+      return {"success": false, "message": e.toString()};
     }
   }
 
-  Future<void> _updateSharedPreferences(Map<String, dynamic> switchResponse, CompanyModel company) async {
+  Future<void> _updateSharedPreferences(
+    Map<String, dynamic> switchResponse,
+    CompanyModel company,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     final comData = switchResponse['comData'] as Map<String, dynamic>;
     final userData = switchResponse['userData'] as Map<String, dynamic>;
 
     await prefs.setString("cid", company.cid);
     await prefs.setString("uid", userData['uid']?.toString() ?? company.uid);
-    await prefs.setString("led_id", userData['led_id']?.toString() ?? company.ledId);
-    await prefs.setString("def_acc", userData['def_acc']?.toString() ?? company.defAcc);
+    await prefs.setString(
+      "led_id",
+      userData['led_id']?.toString() ?? company.ledId,
+    );
+    await prefs.setString(
+      "def_acc",
+      userData['def_acc']?.toString() ?? company.defAcc,
+    );
     await prefs.setString("company_name", company.companyName);
 
     await prefs.setString("com_data", jsonEncode(comData));
-    await prefs.setString("company_name", comData['name']?.toString() ?? company.companyName);
-    await prefs.setString("company_address", comData['address']?.toString() ?? '');
+    await prefs.setString(
+      "company_name",
+      comData['name']?.toString() ?? company.companyName,
+    );
+    await prefs.setString(
+      "company_address",
+      comData['address']?.toString() ?? '',
+    );
     await prefs.setString("company_phone", comData['phone']?.toString() ?? '');
     await prefs.setString("company_logo", comData['logo']?.toString() ?? '');
     await prefs.setString("company_gstin", comData['gstin']?.toString() ?? '');
@@ -614,10 +639,18 @@ class _DashboardState extends State<Dashboard> {
     await prefs.setString('lt', lt);
     await prefs.setString('ln', ln);
     await prefs.setString('role', userData['role']?.toString() ?? 'user');
-    await prefs.setInt('uid', int.tryParse(userData['uid']?.toString() ?? '0') ?? 0);
-    await prefs.setString('led_id', userData['led_id']?.toString() ?? company.ledId);
+    await prefs.setInt(
+      'uid',
+      int.tryParse(userData['uid']?.toString() ?? '0') ?? 0,
+    );
+    await prefs.setString(
+      'led_id',
+      userData['led_id']?.toString() ?? company.ledId,
+    );
 
-    debugPrint("✅ SharedPreferences updated for company: ${company.companyName}");
+    debugPrint(
+      "✅ SharedPreferences updated for company: ${company.companyName}",
+    );
   }
 
   // -------------------------
@@ -634,7 +667,7 @@ class _DashboardState extends State<Dashboard> {
     }
 
     try {
-      final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
+      final url = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
 
       final now = DateTime.now();
       final todayDate =
@@ -644,7 +677,7 @@ class _DashboardState extends State<Dashboard> {
       final String effectiveDeviceId = deviceId.isNotEmpty ? deviceId : "12345";
 
       final body = {
-        "type": "109",
+        "type": "139",
         "lt": lt,
         "ln": ln,
         "device_id": effectiveDeviceId,
@@ -655,13 +688,13 @@ class _DashboardState extends State<Dashboard> {
 
       debugPrint("DASHBOARD OVERALL API CALL ===> $body");
 
-      final response = await http.post(
-        url,
-        body: body,
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-      ).timeout(const Duration(seconds: 30));
+      final response = await http
+          .post(
+            url,
+            body: body,
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+          )
+          .timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -723,7 +756,9 @@ class _DashboardState extends State<Dashboard> {
       }
 
       final data = jsonDecode(response.body);
-      debugPrint("📊 BUSINESS REPORT RESPONSE ===> ${data['data']?.length ?? 0} agents");
+      debugPrint(
+        "📊 BUSINESS REPORT RESPONSE ===> ${data['data']?.length ?? 0} agents",
+      );
 
       if (mounted) {
         setState(() {
@@ -737,7 +772,8 @@ class _DashboardState extends State<Dashboard> {
         });
       } else {
         setState(() {
-          _businessReportError = data["message"] ?? "Failed to fetch business report";
+          _businessReportError =
+              data["message"] ?? "Failed to fetch business report";
           _businessReportData = [];
         });
       }
@@ -797,14 +833,17 @@ class _DashboardState extends State<Dashboard> {
 
       if (data["success"] == true || data["error"] == false) {
         final branchData = data["data"] ?? [];
-        debugPrint("✅ Branch report data loaded: ${branchData.length} branches");
-        
+        debugPrint(
+          "✅ Branch report data loaded: ${branchData.length} branches",
+        );
+
         setState(() {
           _branchReportData = branchData;
         });
       } else {
         setState(() {
-          _branchReportError = data["message"] ?? "Failed to fetch branch report";
+          _branchReportError =
+              data["message"] ?? "Failed to fetch branch report";
           _branchReportData = [];
         });
       }
@@ -825,7 +864,7 @@ class _DashboardState extends State<Dashboard> {
       if (data["status"] == true) {
         final chitReceipt = data["chit_receipt"] ?? {};
         final loanReceipt = data["loan_receipt"] ?? {};
-        final enrollData = data["enroll_data"] ?? {};
+        final enrollData = data["newloan_enroll"] ?? {};
         final totalReceipt = data["total_receipt"] ?? {};
 
         if (mounted) {
@@ -861,8 +900,11 @@ class _DashboardState extends State<Dashboard> {
           });
         }
 
-        final errorMsg = data["error_msg"] ?? data["message"] ?? "Unknown error";
-        debugPrint("Dashboard API status false, but using data anyway: $errorMsg");
+        final errorMsg =
+            data["error_msg"] ?? data["message"] ?? "Unknown error";
+        debugPrint(
+          "Dashboard API status false, but using data anyway: $errorMsg",
+        );
       }
     } catch (e) {
       debugPrint("Error handling dashboard response: $e");
@@ -916,15 +958,15 @@ class _DashboardState extends State<Dashboard> {
   // -------------------------
   void _startTokenMonitor() {
     if (_isChecking) return;
-    
+
     // Stop any existing timer
     _tokenCheckTimer?.cancel();
-    
+
     _isChecking = true;
-    
+
     // Initial check
     _checkTokenStatus();
-    
+
     // Set up periodic checks every 30 seconds
     _tokenCheckTimer = Timer.periodic(const Duration(seconds: 10), (timer) {
       if (mounted && _isChecking) {
@@ -939,145 +981,160 @@ class _DashboardState extends State<Dashboard> {
     _isChecking = false;
     _tokenCheckTimer?.cancel();
   }
+
   Future<void> _checkTokenStatus() async {
-  try {
-    // Check if token is empty
-    if (userToken.isEmpty) {
-      debugPrint("⚠️ WARNING: Token is empty, trying to reload");
-      await _reloadTokenFromStorage();
-    
+    try {
+      // Check if token is empty
       if (userToken.isEmpty) {
-        debugPrint("❌ Token still empty, skipping check");
+        debugPrint("⚠️ WARNING: Token is empty, trying to reload");
+        await _reloadTokenFromStorage();
+
+        if (userToken.isEmpty) {
+          debugPrint("❌ Token still empty, skipping check");
+          return;
+        }
+      }
+
+      final url = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
+
+      final String effectiveUid = uid.isNotEmpty ? uid : widget.uid;
+      final String effectiveDeviceId = deviceId.isNotEmpty ? deviceId : "12345";
+
+      final body = {
+        "type": "109",
+        "token": userToken,
+        "device_id": effectiveDeviceId,
+        "lt": lt,
+        "ln": ln,
+        "cid": userCid,
+        "uid": effectiveUid,
+      };
+
+      debugPrint("🔄 TOKEN CHECK API (TYPE 4) CALL ===> $body");
+
+      final response = await http
+          .post(url, body: body)
+          .timeout(const Duration(seconds: 30));
+
+      if (response.statusCode != 200) {
+        debugPrint("❌ HTTP ERROR: ${response.statusCode}");
         return;
       }
-    }
 
-    final url = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
+      final data = jsonDecode(response.body);
+      debugPrint("🔄 TOKEN CHECK RESPONSE ===> $data");
 
-    final String effectiveUid = uid.isNotEmpty ? uid : widget.uid;
-    final String effectiveDeviceId = deviceId.isNotEmpty ? deviceId : "12345";
+      final bool hasError = data["error"] == true;
+      final String status = (data["status"] ?? "").toString().toLowerCase();
+      final String errorMsg = (data["error_msg"] ?? "").toString();
 
-    final body = {
-      "type": "109",
-      "token": userToken,
-      "device_id": effectiveDeviceId,
-      "lt": lt,
-      "ln": ln,
-      "cid": userCid,
-      "uid": effectiveUid,
-    };
+      debugPrint(
+        "📊 Token Check Result - Error: $hasError, Status: $status, ErrorMsg: $errorMsg",
+      );
 
-    debugPrint("🔄 TOKEN CHECK API (TYPE 4) CALL ===> $body");
+      // Handle the response based on requirements
+      if (status == "active") {
+        // Token is active - clear any pending approval flags and close dialogs
+        debugPrint("✅ Token is ACTIVE");
 
-    final response =
-        await http.post(url, body: body).timeout(const Duration(seconds: 30));
-    
-    if (response.statusCode != 200) {
-      debugPrint("❌ HTTP ERROR: ${response.statusCode}");
-      return;
-    }
+        // Only clear dialogs if we have pending approval
+        final prefs = await SharedPreferences.getInstance();
+        final hasPendingApproval =
+            prefs.getBool('has_pending_approval') ?? false;
 
-    final data = jsonDecode(response.body);
-    debugPrint("🔄 TOKEN CHECK RESPONSE ===> $data");
+        if (hasPendingApproval) {
+          _clearAllDialogsAndStates();
+          await prefs.remove('has_pending_approval');
+        }
 
-    final bool hasError = data["error"] == true;
-    final String status = (data["status"] ?? "").toString().toLowerCase();
-    final String errorMsg = (data["error_msg"] ?? "").toString();
+        // IMPORTANT: Reset the state
+        if (mounted) {
+          setState(() {
+            _showBusinessReportButton = true;
+          });
+        }
 
-    debugPrint("📊 Token Check Result - Error: $hasError, Status: $status, ErrorMsg: $errorMsg");
-
-    // Handle the response based on requirements
-    if (status == "active") {
-      // Token is active - clear any pending approval flags and close dialogs
-      debugPrint("✅ Token is ACTIVE");
-      
-      // Only clear dialogs if we have pending approval
-      final prefs = await SharedPreferences.getInstance();
-      final hasPendingApproval = prefs.getBool('has_pending_approval') ?? false;
-      
-      if (hasPendingApproval) {
-        _clearAllDialogsAndStates();
-        await prefs.remove('has_pending_approval');
+        return;
       }
-      
-      // IMPORTANT: Reset the state
-      if (mounted) {
+
+      // Check for attendance approval required
+      if (errorMsg.toLowerCase().contains("attendance") &&
+          errorMsg.toLowerCase().contains("approval")) {
+        debugPrint("🔔 ATTENDANCE APPROVAL REQUIRED DETECTED");
+
+        // Check if we already have pending approval
+        final prefs = await SharedPreferences.getInstance();
+        final hasPendingApproval =
+            prefs.getBool('has_pending_approval') ?? false;
+
+        if (hasPendingApproval) {
+          // User has already submitted attendance - show waiting for approval popup
+          // Only show if not already showing
+          if (!_showingWaitingForApproval &&
+              !_showingAttendanceApproval &&
+              mounted) {
+            _stopTokenMonitor();
+            _showingWaitingForApproval = true;
+            _showWaitingForApprovalPopup();
+          }
+        } else {
+          // User hasn't submitted attendance yet - show attendance approval popup
+          if (!_showingAttendanceApproval &&
+              !_showingWaitingForApproval &&
+              mounted) {
+            _stopTokenMonitor();
+            _showingAttendanceApproval = true;
+            _showAttendanceApprovalPopup(errorMsg);
+          }
+        }
+        return;
+      }
+
+      // Handle session expired or other inactive status
+      if (status == "inactive" || hasError == true) {
+        debugPrint("❌ TOKEN INACTIVE/SESSION EXPIRED");
+
+        _stopTokenMonitor();
+
+        if (!_dialogShown &&
+            mounted &&
+            !_showingAttendanceApproval &&
+            !_showingWaitingForApproval) {
+          _showExpiredDialog(
+            errorMsg.isNotEmpty ? errorMsg : "Your session has expired.",
+          );
+        }
+        return;
+      }
+    } catch (e) {
+      debugPrint("❌ Token check error: $e");
+    }
+  }
+
+  Future<void> _reloadTokenFromStorage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedToken = prefs.getString('token');
+
+      if (savedToken != null && savedToken.isNotEmpty) {
         setState(() {
-          _showBusinessReportButton = true;
+          userToken = savedToken;
         });
-      }
-      
-      return;
-    }
-
-    // Check for attendance approval required
-    if (errorMsg.toLowerCase().contains("attendance") && 
-        errorMsg.toLowerCase().contains("approval")) {
-      
-      debugPrint("🔔 ATTENDANCE APPROVAL REQUIRED DETECTED");
-      
-      // Check if we already have pending approval
-      final prefs = await SharedPreferences.getInstance();
-      final hasPendingApproval = prefs.getBool('has_pending_approval') ?? false;
-      
-      if (hasPendingApproval) {
-        // User has already submitted attendance - show waiting for approval popup
-        // Only show if not already showing
-        if (!_showingWaitingForApproval && !_showingAttendanceApproval && mounted) {
-          _stopTokenMonitor();
-          _showingWaitingForApproval = true;
-          _showWaitingForApprovalPopup();
-        }
+        debugPrint("✅ Token reloaded from storage");
       } else {
-        // User hasn't submitted attendance yet - show attendance approval popup
-        if (!_showingAttendanceApproval && !_showingWaitingForApproval && mounted) {
-          _stopTokenMonitor();
-          _showingAttendanceApproval = true;
-          _showAttendanceApprovalPopup(errorMsg);
-        }
+        debugPrint("⚠️ No token found in storage");
       }
-      return;
+    } catch (e) {
+      debugPrint("❌ Error reloading token: $e");
     }
-
-    // Handle session expired or other inactive status
-    if (status == "inactive" || hasError == true) {
-      debugPrint("❌ TOKEN INACTIVE/SESSION EXPIRED");
-      
-      _stopTokenMonitor();
-      
-      if (!_dialogShown && mounted && !_showingAttendanceApproval && !_showingWaitingForApproval) {
-        _showExpiredDialog(errorMsg.isNotEmpty ? errorMsg : "Your session has expired.");
-      }
-      return;
-    }
-
-  } catch (e) {
-    debugPrint("❌ Token check error: $e");
   }
-}
-Future<void> _reloadTokenFromStorage() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    final savedToken = prefs.getString('token');
-    
-    if (savedToken != null && savedToken.isNotEmpty) {
-      setState(() {
-        userToken = savedToken;
-      });
-      debugPrint("✅ Token reloaded from storage");
-    } else {
-      debugPrint("⚠️ No token found in storage");
-    }
-  } catch (e) {
-    debugPrint("❌ Error reloading token: $e");
-  }
-}
+
   void _showAttendanceApprovalPopup(String message) {
     final ctx = navigatorKey.currentContext;
     if (ctx == null) return;
 
     _dialogShown = true;
-    
+
     showDialog(
       context: ctx,
       barrierDismissible: false,
@@ -1133,16 +1190,19 @@ Future<void> _reloadTokenFromStorage() async {
                 _dialogShown = false;
                 _showingAttendanceApproval = false;
                 Navigator.of(dCtx, rootNavigator: true).pop();
-                
+
                 // Mark that we have pending approval
                 _markPendingApproval();
-                
+
                 // Navigate to attendance screen
                 _navigateToAttendanceScreen();
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xff1A237E),
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
               ),
               child: Text(
                 "Go to Attendance",
@@ -1157,324 +1217,337 @@ Future<void> _reloadTokenFromStorage() async {
       ),
     );
   }
+
   void _showWaitingForApprovalPopup() {
-  final ctx = navigatorKey.currentContext;
-  if (ctx == null) return;
-
-  _dialogShown = true;
-  _showingWaitingForApproval = true;
-  
-  // Track if refresh is in progress to prevent multiple clicks
-  bool isRefreshing = false;
-  
-  showDialog(
-    context: ctx,
-    barrierDismissible: false,
-    builder: (dCtx) {
-      return WillPopScope(
-        onWillPop: () async => false,
-        child: StatefulBuilder(
-          builder: (context, setState) {
-            return AlertDialog(
-              title: Text(
-                "Attendance Submitted",
-                style: GoogleFonts.nunito(fontWeight: FontWeight.bold),
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (isRefreshing)
-                    const Column(
-                      children: [
-                        CircularProgressIndicator(color: Colors.orange),
-                        SizedBox(height: 16),
-                        Text(
-                          "Checking status...",
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    )
-                  else
-                    Column(
-                      children: [
-                        Icon(Icons.hourglass_empty, size: 48, color: Colors.orange),
-                        SizedBox(height: 16),
-                        Text(
-                          "Wait for Admin Approval",
-                          style: GoogleFonts.nunito(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        SizedBox(height: 8),
-                        Text(
-                          "Your attendance has been submitted successfully. Please wait for admin approval to continue using the app.",
-                          style: GoogleFonts.nunito(
-                            fontSize: 14,
-                            color: Colors.grey[600],
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-              actions: [
-                if (!isRefreshing) ...[
-                  TextButton(
-                    onPressed: () async {
-                      // Set refreshing state
-                      setState(() {
-                        isRefreshing = true;
-                      });
-                      
-                      // Call token check API directly
-                      await _performTokenCheck();
-                      
-                      // Reset refreshing state after a delay
-                      Future.delayed(const Duration(seconds: 1), () {
-                        if (mounted) {
-                          setState(() {
-                            isRefreshing = false;
-                          });
-                        }
-                      });
-                    },
-                    child: Text(
-                      "Refresh",
-                      style: GoogleFonts.nunito(
-                        color: Colors.blue,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      _dialogShown = false;
-                      _showingWaitingForApproval = false;
-                      Navigator.of(dCtx, rootNavigator: true).pop();
-                      _handleLogout();
-                    },
-                    child: Text(
-                      "Logout",
-                      style: GoogleFonts.nunito(
-                        color: Colors.red,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            );
-          },
-        ),
-      );
-    },
-  );
-}
-
-// New method to perform token check without closing dialog
-Future<void> _performTokenCheck() async {
-  try {
-    final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
-
-    final String effectiveUid = uid.isNotEmpty ? uid : widget.uid;
-    final String effectiveDeviceId = deviceId.isNotEmpty ? deviceId : "12345";
-
-    final body = {
-      "type": "4",
-      "token": userToken,
-      "device_id": effectiveDeviceId,
-      "lt": lt,
-      "ln": ln,
-      "cid": userCid,
-      "uid": effectiveUid,
-    };
-
-    debugPrint("🔄 MANUAL TOKEN CHECK FROM POPUP ===> $body");
-
-    final response = await http.post(url, body: body).timeout(const Duration(seconds: 30));
-    
-    if (response.statusCode != 200) {
-      debugPrint("❌ HTTP ERROR: ${response.statusCode}");
-      return;
-    }
-
-    final data = jsonDecode(response.body);
-    debugPrint("🔄 MANUAL TOKEN CHECK RESPONSE ===> $data");
-
-    final bool hasError = data["error"] == true;
-    final String status = (data["status"] ?? "").toString().toLowerCase();
-    final String errorMsg = (data["error_msg"] ?? "").toString();
-
-    debugPrint("📊 Manual Token Check Result - Error: $hasError, Status: $status, ErrorMsg: $errorMsg");
-
-    // If token is active, close the popup and clear states
-    if (status == "active") {
-      debugPrint("✅ Token is ACTIVE - Closing popup");
-      
-      // Clear pending approval flag
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('has_pending_approval');
-      
-      // Reset state
-      _showingWaitingForApproval = false;
-      _dialogShown = false;
-      
-      // Close the dialog
-      final ctx = navigatorKey.currentContext;
-      if (ctx != null && Navigator.of(ctx, rootNavigator: true).canPop()) {
-        Navigator.of(ctx, rootNavigator: true).pop();
-      }
-      
-      // Reset the business report button
-      if (mounted) {
-        setState(() {
-          _showBusinessReportButton = true;
-        });
-      }
-    } else if (errorMsg.toLowerCase().contains("attendance") && 
-               errorMsg.toLowerCase().contains("approval")) {
-      // Still waiting for approval - popup stays open
-      debugPrint("⏳ Still waiting for approval");
-      
-      // Check if we need to show a snackbar message
-      final ctx = navigatorKey.currentContext;
-      if (ctx != null && mounted) {
-        ScaffoldMessenger.of(ctx).showSnackBar(
-          SnackBar(
-            content: Text("Still waiting for admin approval"),
-            duration: Duration(seconds: 2),
-            backgroundColor: Colors.orange,
-          ),
-        );
-      }
-    } else {
-      // Other error - popup stays open but show message
-      debugPrint("⚠️ Other error detected");
-      
-      final ctx = navigatorKey.currentContext;
-      if (ctx != null && mounted) {
-        ScaffoldMessenger.of(ctx).showSnackBar(
-          SnackBar(
-            content: Text("Status: $errorMsg"),
-            duration: Duration(seconds: 2),
-            backgroundColor: Colors.orange,
-          ),
-        );
-      }
-    }
-  } catch (e) {
-    debugPrint("❌ Manual token check error: $e");
-    
     final ctx = navigatorKey.currentContext;
-    if (ctx != null && mounted) {
-      ScaffoldMessenger.of(ctx).showSnackBar(
-        SnackBar(
-          content: Text("Error checking status: $e"),
-          duration: Duration(seconds: 2),
-          backgroundColor: Colors.red,
-        ),
+    if (ctx == null) return;
+
+    _dialogShown = true;
+    _showingWaitingForApproval = true;
+
+    // Track if refresh is in progress to prevent multiple clicks
+    bool isRefreshing = false;
+
+    showDialog(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (dCtx) {
+        return WillPopScope(
+          onWillPop: () async => false,
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              return AlertDialog(
+                title: Text(
+                  "Attendance Submitted",
+                  style: GoogleFonts.nunito(fontWeight: FontWeight.bold),
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (isRefreshing)
+                      const Column(
+                        children: [
+                          CircularProgressIndicator(color: Colors.orange),
+                          SizedBox(height: 16),
+                          Text(
+                            "Checking status...",
+                            style: TextStyle(fontSize: 14, color: Colors.grey),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      )
+                    else
+                      Column(
+                        children: [
+                          Icon(
+                            Icons.hourglass_empty,
+                            size: 48,
+                            color: Colors.orange,
+                          ),
+                          SizedBox(height: 16),
+                          Text(
+                            "Wait for Admin Approval",
+                            style: GoogleFonts.nunito(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            "Your attendance has been submitted successfully. Please wait for admin approval to continue using the app.",
+                            style: GoogleFonts.nunito(
+                              fontSize: 14,
+                              color: Colors.grey[600],
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+                actions: [
+                  if (!isRefreshing) ...[
+                    TextButton(
+                      onPressed: () async {
+                        // Set refreshing state
+                        setState(() {
+                          isRefreshing = true;
+                        });
+
+                        // Call token check API directly
+                        await _performTokenCheck();
+
+                        // Reset refreshing state after a delay
+                        Future.delayed(const Duration(seconds: 1), () {
+                          if (mounted) {
+                            setState(() {
+                              isRefreshing = false;
+                            });
+                          }
+                        });
+                      },
+                      child: Text(
+                        "Refresh",
+                        style: GoogleFonts.nunito(
+                          color: Colors.blue,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        _dialogShown = false;
+                        _showingWaitingForApproval = false;
+                        Navigator.of(dCtx, rootNavigator: true).pop();
+                        _handleLogout();
+                      },
+                      child: Text(
+                        "Logout",
+                        style: GoogleFonts.nunito(
+                          color: Colors.red,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  // New method to perform token check without closing dialog
+  Future<void> _performTokenCheck() async {
+    try {
+      final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
+
+      final String effectiveUid = uid.isNotEmpty ? uid : widget.uid;
+      final String effectiveDeviceId = deviceId.isNotEmpty ? deviceId : "12345";
+
+      final body = {
+        "type": "4",
+        "token": userToken,
+        "device_id": effectiveDeviceId,
+        "lt": lt,
+        "ln": ln,
+        "cid": userCid,
+        "uid": effectiveUid,
+      };
+
+      debugPrint("🔄 MANUAL TOKEN CHECK FROM POPUP ===> $body");
+
+      final response = await http
+          .post(url, body: body)
+          .timeout(const Duration(seconds: 30));
+
+      if (response.statusCode != 200) {
+        debugPrint("❌ HTTP ERROR: ${response.statusCode}");
+        return;
+      }
+
+      final data = jsonDecode(response.body);
+      debugPrint("🔄 MANUAL TOKEN CHECK RESPONSE ===> $data");
+
+      final bool hasError = data["error"] == true;
+      final String status = (data["status"] ?? "").toString().toLowerCase();
+      final String errorMsg = (data["error_msg"] ?? "").toString();
+
+      debugPrint(
+        "📊 Manual Token Check Result - Error: $hasError, Status: $status, ErrorMsg: $errorMsg",
       );
+
+      // If token is active, close the popup and clear states
+      if (status == "active") {
+        debugPrint("✅ Token is ACTIVE - Closing popup");
+
+        // Clear pending approval flag
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove('has_pending_approval');
+
+        // Reset state
+        _showingWaitingForApproval = false;
+        _dialogShown = false;
+
+        // Close the dialog
+        final ctx = navigatorKey.currentContext;
+        if (ctx != null && Navigator.of(ctx, rootNavigator: true).canPop()) {
+          Navigator.of(ctx, rootNavigator: true).pop();
+        }
+
+        // Reset the business report button
+        if (mounted) {
+          setState(() {
+            _showBusinessReportButton = true;
+          });
+        }
+      } else if (errorMsg.toLowerCase().contains("attendance") &&
+          errorMsg.toLowerCase().contains("approval")) {
+        // Still waiting for approval - popup stays open
+        debugPrint("⏳ Still waiting for approval");
+
+        // Check if we need to show a snackbar message
+        final ctx = navigatorKey.currentContext;
+        if (ctx != null && mounted) {
+          ScaffoldMessenger.of(ctx).showSnackBar(
+            SnackBar(
+              content: Text("Still waiting for admin approval"),
+              duration: Duration(seconds: 2),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+      } else {
+        // Other error - popup stays open but show message
+        debugPrint("⚠️ Other error detected");
+
+        final ctx = navigatorKey.currentContext;
+        if (ctx != null && mounted) {
+          ScaffoldMessenger.of(ctx).showSnackBar(
+            SnackBar(
+              content: Text("Status: $errorMsg"),
+              duration: Duration(seconds: 2),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint("❌ Manual token check error: $e");
+
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null && mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(
+          SnackBar(
+            content: Text("Error checking status: $e"),
+            duration: Duration(seconds: 2),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
-}
-void _restartTokenMonitoring() {
-  // Clear any existing timers
-  _tokenCheckTimer?.cancel();
-  
-  // Reset dialog states
-  _showingAttendanceApproval = false;
-  _showingWaitingForApproval = false;
-  _dialogShown = false;
-  
-  // Wait a moment then restart monitoring
-  Future.delayed(const Duration(milliseconds: 500), () {
-    if (mounted) {
-      _startTokenMonitor();
-    }
-  });
-}
-  Future<void> _markPendingApproval() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('has_pending_approval', true);
-  }
-void _navigateToAttendanceScreen() {
-  final ctx = navigatorKey.currentContext;
-  if (ctx == null) return;
 
-  debugPrint("🚀 NAVIGATING TO ATTENDANCE SCREEN");
+  void _restartTokenMonitoring() {
+    // Clear any existing timers
+    _tokenCheckTimer?.cancel();
 
-  // Clear dialog states before navigation
-  _clearAllDialogsAndStates();
+    // Reset dialog states
+    _showingAttendanceApproval = false;
+    _showingWaitingForApproval = false;
+    _dialogShown = false;
 
-  // Stop token monitoring
-  _stopTokenMonitor();
-
-  if (mounted) {
-    setState(() {
-      _showBusinessReportButton = false;
-      _redirectingToAttendance = true;
-    });
-  }
-
-  // Pass ALL required parameters including the token
-  Navigator.of(ctx, rootNavigator: true).pushAndRemoveUntil(
-    MaterialPageRoute(
-      builder: (_) => Attendance(
-        token: userToken,
-        uid: uid,
-        cid: userCid,
-        name: userName,
-        mobile: userMobile,
-      ),
-    ),
-    (route) => false,
-  ).then((value) {
-    if (mounted) {
-      setState(() {
-        _redirectingToAttendance = false;
-        _showBusinessReportButton = true;
-      });
-    }
-    
-    // Mark that we have pending approval
-    _markPendingApproval();
-    
-    // Restart token monitoring after returning from attendance
-    Future.delayed(const Duration(seconds: 2), () {
+    // Wait a moment then restart monitoring
+    Future.delayed(const Duration(milliseconds: 500), () {
       if (mounted) {
         _startTokenMonitor();
       }
     });
-  });
-}
-void _clearAllDialogsAndStates() {
-  _dialogShown = false;
-  _showingAttendanceApproval = false;
-  _showingWaitingForApproval = false;
-  
-  // Close any open dialogs
-  final ctx = navigatorKey.currentContext;
-  if (ctx != null && Navigator.of(ctx, rootNavigator: true).canPop()) {
-    try {
-      Navigator.of(ctx, rootNavigator: true).pop();
-    } catch (e) {
-      debugPrint("Error closing dialog: $e");
+  }
+
+  Future<void> _markPendingApproval() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('has_pending_approval', true);
+  }
+
+  void _navigateToAttendanceScreen() {
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null) return;
+
+    debugPrint("🚀 NAVIGATING TO ATTENDANCE SCREEN");
+
+    // Clear dialog states before navigation
+    _clearAllDialogsAndStates();
+
+    // Stop token monitoring
+    _stopTokenMonitor();
+
+    if (mounted) {
+      setState(() {
+        _showBusinessReportButton = false;
+        _redirectingToAttendance = true;
+      });
+    }
+
+    // Pass ALL required parameters including the token
+    Navigator.of(ctx, rootNavigator: true)
+        .pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (_) => Attendance(
+              token: userToken,
+              uid: uid,
+              cid: userCid,
+              name: userName,
+              mobile: userMobile,
+            ),
+          ),
+          (route) => false,
+        )
+        .then((value) {
+          if (mounted) {
+            setState(() {
+              _redirectingToAttendance = false;
+              _showBusinessReportButton = true;
+            });
+          }
+
+          // Mark that we have pending approval
+          _markPendingApproval();
+
+          // Restart token monitoring after returning from attendance
+          Future.delayed(const Duration(seconds: 2), () {
+            if (mounted) {
+              _startTokenMonitor();
+            }
+          });
+        });
+  }
+
+  void _clearAllDialogsAndStates() {
+    _dialogShown = false;
+    _showingAttendanceApproval = false;
+    _showingWaitingForApproval = false;
+
+    // Close any open dialogs
+    final ctx = navigatorKey.currentContext;
+    if (ctx != null && Navigator.of(ctx, rootNavigator: true).canPop()) {
+      try {
+        Navigator.of(ctx, rootNavigator: true).pop();
+      } catch (e) {
+        debugPrint("Error closing dialog: $e");
+      }
     }
   }
-}
+
   void _showExpiredDialog(String msg) {
     final ctx = navigatorKey.currentContext;
     if (ctx == null) return;
 
     if (_dialogShown) return;
-    
+
     _dialogShown = true;
 
     showDialog(
@@ -1493,10 +1566,10 @@ void _clearAllDialogsAndStates() {
               onPressed: () {
                 Navigator.of(dCtx, rootNavigator: true).pop();
                 _dialogShown = false;
-                
+
                 // Restart token monitoring
                 _startTokenMonitor();
-                
+
                 // Manually trigger a token check
                 _checkTokenStatus();
               },
@@ -1567,10 +1640,14 @@ void _clearAllDialogsAndStates() {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text("Logout",
-            style: GoogleFonts.nunito(fontWeight: FontWeight.bold)),
-        content: Text("Are you sure you want to logout?",
-            style: GoogleFonts.nunito()),
+        title: Text(
+          "Logout",
+          style: GoogleFonts.nunito(fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          "Are you sure you want to logout?",
+          style: GoogleFonts.nunito(),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
@@ -1581,9 +1658,13 @@ void _clearAllDialogsAndStates() {
               Navigator.of(ctx).pop();
               await _logoutAndRedirect();
             },
-            child: Text("Logout",
-                style: GoogleFonts.nunito(
-                    color: Colors.red, fontWeight: FontWeight.bold)),
+            child: Text(
+              "Logout",
+              style: GoogleFonts.nunito(
+                color: Colors.red,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
@@ -1655,7 +1736,7 @@ void _clearAllDialogsAndStates() {
                           ? "Select Company"
                           : activeCompanyName,
                       style: GoogleFonts.nunito(
-                        color: const Color(0xff1A237E),
+                        color: const Color(0xffBC5EBE),
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                       ),
@@ -1707,7 +1788,7 @@ void _clearAllDialogsAndStates() {
                             style: GoogleFonts.nunito(
                               fontSize: 18,
                               fontWeight: FontWeight.w600,
-                              color: primaryColor,
+                              color: Color(0xffBC5EBE),
                             ),
                           ),
                           if (_dashboardError.isNotEmpty) ...[
@@ -1721,8 +1802,11 @@ void _clearAllDialogsAndStates() {
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.error,
-                                      color: Colors.red, size: 16),
+                                  const Icon(
+                                    Icons.error,
+                                    color: Colors.red,
+                                    size: 16,
+                                  ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
@@ -1781,9 +1865,6 @@ void _clearAllDialogsAndStates() {
                         //           showArrow: true,
                         //         ),
                         // ),
-                       
-                       
-                       
                         GestureDetector(
                           onTap: () {
                             _showBottomSheetSafe(
@@ -1826,9 +1907,9 @@ void _clearAllDialogsAndStates() {
                           child: _isLoadingDashboardData
                               ? _loadingCard("Enrollment")
                               : solidCard(
-                                  "Enrolment",
+                                  "New Loan",
                                   _formatAmount(_enrollmentTotalAmount),
-                                  const Color(0xffFAB634),
+                                  const Color.fromARGB(255, 79, 151, 233),
                                   count: _enrollmentCount,
                                   showArrow: true,
                                 ),
@@ -1845,7 +1926,7 @@ void _clearAllDialogsAndStates() {
                       ],
                     ),
                     const SizedBox(height: 40),
-                    
+
                     // BUSINESS REPORT SECTION - CONDITIONAL BASED ON ROLE
                     if (_showBusinessReports) ...[
                       Container(
@@ -1876,7 +1957,10 @@ void _clearAllDialogsAndStates() {
                                   );
                                 },
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: const Color(0xff1A237E),
                                     borderRadius: BorderRadius.circular(8),
@@ -1895,113 +1979,135 @@ void _clearAllDialogsAndStates() {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      
-                      // BUSINESS REPORT CHART
-                      Builder(builder: (context) {
-                        final screenW = MediaQuery.of(context).size.width;
-                        final chartWidth = screenW - 40;
-                        const chartHeight = 213.0;
 
-                        return GestureDetector(
-                          onTap: () {
-                            if (_showBusinessReportButton) {
-                              _showBottomSheetSafe(
-                                BusinessReportBottomPopup(
-                                  userToken: userToken,
-                                  deviceId: deviceId,
-                                  lt: lt,
-                                  ln: ln,
-                                  cid: userCid,
-                                  uid: uid,
-                                  ledId: ledId,
+                      // BUSINESS REPORT CHART
+                      Builder(
+                        builder: (context) {
+                          final screenW = MediaQuery.of(context).size.width;
+                          final chartWidth = screenW - 40;
+                          const chartHeight = 213.0;
+
+                          return GestureDetector(
+                            onTap: () {
+                              if (_showBusinessReportButton) {
+                                _showBottomSheetSafe(
+                                  BusinessReportBottomPopup(
+                                    userToken: userToken,
+                                    deviceId: deviceId,
+                                    lt: lt,
+                                    ln: ln,
+                                    cid: userCid,
+                                    uid: uid,
+                                    ledId: ledId,
+                                  ),
+                                );
+                              }
+                            },
+                            child: Container(
+                              width: chartWidth,
+                              height: chartHeight,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: const Color(0xFFC0C0C0),
+                                  width: 0.5,
                                 ),
-                              );
-                            }
-                          },
-                          child: Container(
-                            width: chartWidth,
-                            height: chartHeight,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: const Color(0xFFC0C0C0),
-                                width: 0.5,
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Color(0xffBFF3DB),
+                                    Color(0xff5FC1AD),
+                                    Color(0xff2E8B84),
+                                  ],
+                                ),
                               ),
-                              gradient: const LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Color(0xffBFF3DB),
-                                  Color(0xff5FC1AD),
-                                  Color(0xff2E8B84),
-                                ],
-                              ),
-                            ),
-                            child: _isLoadingBusinessReport
-                                ? const Center(
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        CircularProgressIndicator(color: Colors.white),
-                                        SizedBox(height: 8),
-                                        Text(
-                                          "Loading Business Report...",
-                                          style: TextStyle(
+                              child: _isLoadingBusinessReport
+                                  ? const Center(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          CircularProgressIndicator(
                                             color: Colors.white,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w500,
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                : _businessReportError.isNotEmpty
-                                    ? Center(
-                                        child: Column(
-                                          mainAxisAlignment: MainAxisAlignment.center,
-                                          children: [
-                                            const Icon(Icons.error_outline, color: Colors.white, size: 40),
-                                            const SizedBox(height: 8),
-                                            Text(
-                                              "Failed to load data",
-                                              style: TextStyle(
-                                                color: Colors.white.withOpacity(0.9),
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w500,
+                                          SizedBox(height: 8),
+                                          Text(
+                                            "Loading Business Report...",
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  : _businessReportError.isNotEmpty
+                                  ? Center(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          const Icon(
+                                            Icons.error_outline,
+                                            color: Colors.white,
+                                            size: 40,
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            "Failed to load data",
+                                            style: TextStyle(
+                                              color: Colors.white.withOpacity(
+                                                0.9,
                                               ),
-                                              textAlign: TextAlign.center,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500,
                                             ),
-                                          ],
-                                        ),
-                                      )
-                                    : _businessReportData.isEmpty
-                                        ? const Center(
-                                            child: Column(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                Icon(Icons.bar_chart, size: 40, color: Colors.white),
-                                                SizedBox(height: 8),
-                                                Text(
-                                                  "No Business Data Available",
-                                                  style: TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 16,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          )
-                                        : Padding(
-                                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-                                            child: BusinessReportChart(
-                                              data: _businessReportData,
-                                              chartHeight: chartHeight,
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  : _businessReportData.isEmpty
+                                  ? const Center(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.bar_chart,
+                                            size: 40,
+                                            color: Colors.white,
+                                          ),
+                                          SizedBox(height: 8),
+                                          Text(
+                                            "No Business Data Available",
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
-                          ),
-                        );
-                      }),
+                                        ],
+                                      ),
+                                    )
+                                  : Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        14,
+                                        12,
+                                        14,
+                                        6,
+                                      ),
+                                      child: BusinessReportChart(
+                                        data: _businessReportData,
+                                        chartHeight: chartHeight,
+                                      ),
+                                    ),
+                            ),
+                          );
+                        },
+                      ),
                       SizedBox(height: 20),
                       // BRANCH REPORT SECTION
                       Container(
@@ -2031,7 +2137,10 @@ void _clearAllDialogsAndStates() {
                                   );
                                 },
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: const Color(0xff1A237E),
                                     borderRadius: BorderRadius.circular(8),
@@ -2050,116 +2159,136 @@ void _clearAllDialogsAndStates() {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      
-                      // BRANCH REPORT CHART
-                      Builder(builder: (context) {
-                        final screenW = MediaQuery.of(context).size.width;
-                        final chartWidth = screenW - 40;
-                        const chartHeight = 213.0;
 
-                        return GestureDetector(
-                          onTap: () {
-                            if (_branchReportData.isNotEmpty) {
-                              _showBottomSheetSafe(
-                                BranchReportBottomPopup(
-                                  userToken: userToken,
-                                  deviceId: deviceId,
-                                  lt: lt,
-                                  ln: ln,
-                                  cid: userCid,
-                                  uid: uid,
+                      // BRANCH REPORT CHART
+                      Builder(
+                        builder: (context) {
+                          final screenW = MediaQuery.of(context).size.width;
+                          final chartWidth = screenW - 40;
+                          const chartHeight = 213.0;
+
+                          return GestureDetector(
+                            onTap: () {
+                              if (_branchReportData.isNotEmpty) {
+                                _showBottomSheetSafe(
+                                  BranchReportBottomPopup(
+                                    userToken: userToken,
+                                    deviceId: deviceId,
+                                    lt: lt,
+                                    ln: ln,
+                                    cid: userCid,
+                                    uid: uid,
+                                  ),
+                                );
+                              }
+                            },
+                            child: Container(
+                              width: chartWidth,
+                              height: chartHeight,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: const Color(0xFFC0C0C0),
+                                  width: 0.5,
                                 ),
-                              );
-                            }
-                          },
-                          child: Container(
-                            width: chartWidth,
-                            height: chartHeight,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: const Color(0xFFC0C0C0),
-                                width: 0.5,
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Color(0xffB8E1FF),
+                                    Color(0xff6EB5FF),
+                                    Color(0xff1A237E),
+                                  ],
+                                ),
                               ),
-                              gradient: const LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Color(0xffB8E1FF),
-                                  Color(0xff6EB5FF),
-                                  Color(0xff1A237E),
-                                ],
-                              ),
-                            ),
-                            child: _isLoadingBranchReport
-                                ? const Center(
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        CircularProgressIndicator(color: Colors.white),
-                                        SizedBox(height: 8),
-                                        Text(
-                                          "Loading Branch Report...",
-                                          style: TextStyle(
+                              child: _isLoadingBranchReport
+                                  ? const Center(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          CircularProgressIndicator(
                                             color: Colors.white,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w500,
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                : _branchReportError.isNotEmpty
-                                    ? Center(
-                                        child: Column(
-                                          mainAxisAlignment: MainAxisAlignment.center,
-                                          children: [
-                                            const Icon(Icons.error_outline, color: Colors.white, size: 40),
-                                            const SizedBox(height: 8),
-                                            Text(
-                                              "Failed to load data",
-                                              style: TextStyle(
-                                                color: Colors.white.withOpacity(0.9),
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w500,
+                                          SizedBox(height: 8),
+                                          Text(
+                                            "Loading Branch Report...",
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  : _branchReportError.isNotEmpty
+                                  ? Center(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          const Icon(
+                                            Icons.error_outline,
+                                            color: Colors.white,
+                                            size: 40,
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            "Failed to load data",
+                                            style: TextStyle(
+                                              color: Colors.white.withOpacity(
+                                                0.9,
                                               ),
-                                              textAlign: TextAlign.center,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500,
                                             ),
-                                          ],
-                                        ),
-                                      )
-                                    : _branchReportData.isEmpty
-                                        ? const Center(
-                                            child: Column(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                Icon(Icons.business, size: 40, color: Colors.white),
-                                                SizedBox(height: 8),
-                                                Text(
-                                                  "No Branch Data Available",
-                                                  style: TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 16,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          )
-                                        : Padding(
-                                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-                                            child: BranchReportChart(
-                                              data: _branchReportData,
-                                              chartHeight: chartHeight,
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  : _branchReportData.isEmpty
+                                  ? const Center(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.business,
+                                            size: 40,
+                                            color: Colors.white,
+                                          ),
+                                          SizedBox(height: 8),
+                                          Text(
+                                            "No Branch Data Available",
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
-                          ),
-                        );
-                      }),
+                                        ],
+                                      ),
+                                    )
+                                  : Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        14,
+                                        12,
+                                        14,
+                                        6,
+                                      ),
+                                      child: BranchReportChart(
+                                        data: _branchReportData,
+                                        chartHeight: chartHeight,
+                                      ),
+                                    ),
+                            ),
+                          );
+                        },
+                      ),
                       const SizedBox(height: 40),
                     ],
-                    
-                 
                   ],
                 ),
               ),
@@ -2209,11 +2338,16 @@ void _clearAllDialogsAndStates() {
                                     c.companyName,
                                     style: TextStyle(
                                       fontWeight: FontWeight.w600,
-                                      color: active ? Colors.green : Colors.black,
+                                      color: active
+                                          ? Colors.green
+                                          : Colors.black,
                                     ),
                                   ),
                                   trailing: active
-                                      ? const Icon(Icons.check, color: Colors.green)
+                                      ? const Icon(
+                                          Icons.check,
+                                          color: Colors.green,
+                                        )
                                       : null,
                                   onTap: () => _confirmSwitch(c),
                                 );
@@ -2257,12 +2391,17 @@ void _clearAllDialogsAndStates() {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(name,
-                      style: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w600)),
-                  Text(subtitle,
-                      style:
-                          const TextStyle(fontSize: 11, color: Colors.grey)),
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
                 ],
               ),
             ),
@@ -2307,9 +2446,10 @@ void _clearAllDialogsAndStates() {
                 child: Text(
                   "Loading",
                   style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600),
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               Icon(Icons.arrow_forward_ios, size: 15, color: Colors.white),
@@ -2319,12 +2459,14 @@ void _clearAllDialogsAndStates() {
           const Text(
             "Please wait...",
             style: TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.bold),
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ],
-      ),);
+      ),
+    );
   }
 
   Widget _barRow(String label, double percent) {
@@ -2333,8 +2475,9 @@ void _clearAllDialogsAndStates() {
       child: Row(
         children: [
           SizedBox(
-              width: 78,
-              child: Text(label, style: const TextStyle(fontSize: 14))),
+            width: 78,
+            child: Text(label, style: const TextStyle(fontSize: 14)),
+          ),
           Expanded(
             child: Stack(
               children: [
@@ -2362,17 +2505,19 @@ void _clearAllDialogsAndStates() {
     );
   }
 
-  Widget gradientCard(String title, String value, List<String> colors,
-      {int count = 0, bool showArrow = true}) {
+  Widget gradientCard(
+    String title,
+    String value,
+    List<String> colors, {
+    int count = 0,
+    bool showArrow = true,
+  }) {
     return Container(
       height: 130,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [
-            _hexToColor(colors[0]),
-            _hexToColor(colors[1]),
-          ],
+          colors: [_hexToColor(colors[0]), _hexToColor(colors[1])],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -2391,9 +2536,10 @@ void _clearAllDialogsAndStates() {
                 child: Text(
                   count.toString(),
                   style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                      color: Colors.black),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: Colors.black,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -2401,14 +2547,18 @@ void _clearAllDialogsAndStates() {
                 child: Text(
                   title,
                   style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700),
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               if (showArrow)
-                const Icon(Icons.arrow_forward_ios,
-                    size: 18, color: Colors.white),
+                const Icon(
+                  Icons.arrow_forward_ios,
+                  size: 18,
+                  color: Colors.white,
+                ),
             ],
           ),
           Text(
@@ -2424,8 +2574,13 @@ void _clearAllDialogsAndStates() {
     );
   }
 
-  Widget solidCard(String title, String value, Color color,
-      {int count = 0, bool showArrow = true}) {
+  Widget solidCard(
+    String title,
+    String value,
+    Color color, {
+    int count = 0,
+    bool showArrow = true,
+  }) {
     return Container(
       height: 130,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
@@ -2446,9 +2601,10 @@ void _clearAllDialogsAndStates() {
                 child: Text(
                   count.toString(),
                   style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                      color: Colors.black),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: Colors.black,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -2456,14 +2612,18 @@ void _clearAllDialogsAndStates() {
                 child: Text(
                   title,
                   style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700),
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               if (showArrow)
-                const Icon(Icons.arrow_forward_ios,
-                    size: 18, color: Colors.white),
+                const Icon(
+                  Icons.arrow_forward_ios,
+                  size: 18,
+                  color: Colors.white,
+                ),
             ],
           ),
           Text(
@@ -2545,7 +2705,9 @@ class BusinessReportChart extends StatelessWidget {
       );
     }
 
-    final maxAmount = topAgents.map((agent) => agent["combined_total"] ?? 0).reduce((a, b) => a > b ? a : b);
+    final maxAmount = topAgents
+        .map((agent) => agent["combined_total"] ?? 0)
+        .reduce((a, b) => a > b ? a : b);
 
     return Column(
       children: [
@@ -2558,7 +2720,7 @@ class BusinessReportChart extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        
+
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -2582,9 +2744,14 @@ class BusinessReportChart extends StatelessWidget {
                                 gradient: const LinearGradient(
                                   begin: Alignment.bottomCenter,
                                   end: Alignment.topCenter,
-                                  colors: [Color(0xff1A237E), Color(0xff3F51B5)],
+                                  colors: [
+                                    Color(0xff1A237E),
+                                    Color(0xff3F51B5),
+                                  ],
                                 ),
-                                borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(4),
+                                ),
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withOpacity(0.1),
@@ -2651,12 +2818,12 @@ class BusinessReportChart extends StatelessWidget {
 
   String _abbreviateName(String name) {
     if (name.length <= 8) return name;
-    
+
     final words = name.split(' ');
     if (words.length > 1) {
       return words.map((word) => word.isNotEmpty ? word[0] : '').join();
     }
-    
+
     return name.length > 6 ? '${name.substring(0, 6)}.' : name;
   }
 }
@@ -2705,7 +2872,9 @@ class BranchReportChart extends StatelessWidget {
       );
     }
 
-    final maxAmount = topBranches.map((branch) => branch["total_amount"] ?? 0).reduce((a, b) => a > b ? a : b);
+    final maxAmount = topBranches
+        .map((branch) => branch["total_amount"] ?? 0)
+        .reduce((a, b) => a > b ? a : b);
 
     return Column(
       children: [
@@ -2718,12 +2887,13 @@ class BranchReportChart extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        
+
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: topBranches.map((branch) {
-              final branchName = branch["bname"]?.toString() ?? "Branch ${branch["bid"]}";
+              final branchName =
+                  branch["bname"]?.toString() ?? "Branch ${branch["bid"]}";
               final amount = branch["total_amount"] ?? 0;
               final percentage = maxAmount > 0 ? (amount / maxAmount) : 0;
 
@@ -2742,9 +2912,14 @@ class BranchReportChart extends StatelessWidget {
                                 gradient: const LinearGradient(
                                   begin: Alignment.bottomCenter,
                                   end: Alignment.topCenter,
-                                  colors: [Color(0xff4A90E2), Color(0xff1A237E)],
+                                  colors: [
+                                    Color(0xff4A90E2),
+                                    Color(0xff1A237E),
+                                  ],
                                 ),
-                                borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(4),
+                                ),
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withOpacity(0.1),
@@ -2811,14 +2986,14 @@ class BranchReportChart extends StatelessWidget {
 
   String _abbreviateBranchName(String name) {
     if (name.length <= 8) return name;
-    
+
     final words = name.split(' ');
     if (words.isNotEmpty) {
       final firstWord = words[0];
       if (firstWord.length <= 8) return firstWord;
       return '${firstWord.substring(0, 6)}..';
     }
-    
+
     return name.length > 8 ? '${name.substring(0, 7)}..' : name;
   }
 }
@@ -2930,13 +3105,16 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (_) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: 10),
-          const Text("Filter By Date",
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const Text(
+            "Filter By Date",
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
           const Divider(),
           ListTile(
             title: const Text("Today"),
@@ -2973,12 +3151,12 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
   }
 
   Future<Map<String, dynamic>> _fetchEnrollmentData() async {
-    debugPrint("\n" + "="*50);
-    debugPrint("🚀 STARTING ENROLLMENT API 108 CALL");
+    debugPrint("\n" + "=" * 50);
+    debugPrint("🚀 STARTING ENROLLMENT API 143 CALL");
     debugPrint("✅ FILTER DATE RANGE: $_sdate to $_edate");
     debugPrint("✅ FINAL LED ID BEING SENT: $_ledId");
-    debugPrint("="*50);
-    
+    debugPrint("=" * 50);
+
     try {
       if (mounted) {
         setState(() {
@@ -2987,28 +3165,30 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
         });
       }
 
-      // FIXED: Added date parameter to API call
+      // Use the dynamic date parameter
       final body = {
-        "type": "108",
+        "type": "143",
         "cid": widget.cid,
         "lt": widget.lt,
         "ln": widget.ln,
         "device_id": widget.deviceId,
-        "led_id": _ledId,
-      //  "date": _edate, // ADDED: Dynamic date parameter
+        "uid": widget.uid,
+        "sdate": _sdate, // Start date
+        "edate": _edate, // End date
       };
 
-      debugPrint("📦 API 108 REQUEST BODY:");
-      debugPrint("   type: 108");
+      debugPrint("📦 API 143 REQUEST BODY:");
+      debugPrint("   type: 143");
       debugPrint("   cid: ${widget.cid}");
       debugPrint("   lt: ${widget.lt}");
       debugPrint("   ln: ${widget.ln}");
       debugPrint("   device_id: ${widget.deviceId}");
-      debugPrint("   led_id: $_ledId");
-      debugPrint("   date: $_edate"); // This is the key addition
+      debugPrint("   uid: ${widget.uid}");
+      debugPrint("   sdate: $_sdate");
+      debugPrint("   edate: $_edate");
 
       final response = await http.post(
-        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+        Uri.parse("https://microfinsoft.com/wapp/api/mobile/"),
         body: body,
       );
 
@@ -3018,18 +3198,23 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
       }
 
       final responseBody = response.body;
-      debugPrint("✅ RAW RESPONSE BODY LENGTH: ${responseBody.length} characters");
-      
+      debugPrint(
+        "✅ RAW RESPONSE BODY LENGTH: ${responseBody.length} characters",
+      );
+
       final data = jsonDecode(responseBody);
       debugPrint("\n📊 PARSED JSON RESPONSE:");
       debugPrint("   status: ${data['status']}");
-      debugPrint("   total_amount: ${data['total_amount']}");
-      debugPrint("   sdate: ${data['sdate']}");
-      debugPrint("   edate: ${data['edate']}");
-      
-      if (data.containsKey('records')) {
-        final records = data['records'] as List;
-        debugPrint("   records_count: ${records.length}");
+      debugPrint("   message: ${data['message']}");
+      debugPrint("   count: ${data['count']}");
+      debugPrint("   total_principal: ${data['total_principal']}");
+
+      if (data.containsKey('data')) {
+        final records = data['data'] as List;
+        debugPrint("   data_count: ${records.length}");
+        if (records.isNotEmpty) {
+          debugPrint("   First record: ${records.first}");
+        }
       }
 
       if (mounted) {
@@ -3038,14 +3223,35 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
         });
       }
 
-      if (data["status"] == "success" || data["error"] == false) {
+      if (data["status"] == true) {
         debugPrint("✅ API STATUS: SUCCESS");
+
+        // Process the new response format
+        final List<dynamic> records = data["data"] ?? [];
+
+        // Transform the data to match the expected format in the UI
+        final List<Map<String, dynamic>> transformedRecords = records.map((
+          record,
+        ) {
+          return {
+            "loan_id": record["loan_id"]?.toString() ?? "-",
+            "name": record["customer_name"]?.toString() ?? "-",
+            "mobile": record["mobile"]?.toString() ?? "-",
+            "route": record["route"]?.toString() ?? "-",
+            "principal": record["principal"]?.toString() ?? "0",
+            "loan_date": record["loan_date"]?.toString() ?? "-",
+            "total_principal": record["total_principal"]?.toString() ?? "0",
+          };
+        }).toList();
+
         return {
           "success": true,
-          "total_amount": int.tryParse(data["total_amount"].toString()) ?? 0,
-          "records": data["records"] ?? [],
-          "sdate": data["sdate"] ?? _sdate,
-          "edate": data["edate"] ?? _edate,
+          "total_amount":
+              int.tryParse(data["total_principal"]?.toString() ?? "0") ?? 0,
+          "records": transformedRecords,
+          "sdate": _sdate,
+          "edate": _edate,
+          "count": data["count"] ?? 0,
         };
       } else {
         debugPrint("⚠️ API STATUS: NOT SUCCESS");
@@ -3053,29 +3259,31 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
           "success": false,
           "total_amount": 0,
           "records": [],
-          "error": data["error_msg"] ?? "Unknown error",
+          "error": data["message"] ?? data["error_msg"] ?? "Unknown error",
+          "count": 0,
         };
       }
     } catch (e) {
       debugPrint("\n❌ ENROLLMENT API ERROR: $e");
-      
+
       if (mounted) {
         setState(() {
           _isLoading = false;
           _errorMessage = e.toString();
         });
       }
-      
+
       return {
         "success": false,
         "total_amount": 0,
         "records": [],
         "error": e.toString(),
+        "count": 0,
       };
     } finally {
-      debugPrint("="*50);
+      debugPrint("=" * 50);
       debugPrint("🏁 ENROLLMENT API CALL COMPLETED");
-      debugPrint("="*50 + "\n");
+      debugPrint("=" * 50 + "\n");
     }
   }
 
@@ -3105,18 +3313,21 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
             children: [
               const Expanded(
                 child: Text(
-                  "Enrolment",
+                  "New Loan",
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xff1A237E),
+                    color: Color(0xffBC5EBE),
                   ),
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
-                  color: const Color(0xff1A237E),
+                  color: const Color(0xffBC5EBE),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: GestureDetector(
@@ -3163,7 +3374,7 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xff1A237E),
+                  color: Color(0xffBC5EBE),
                 ),
               ),
             ),
@@ -3172,7 +3383,7 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
           Container(
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
             decoration: BoxDecoration(
-              color: const Color(0xff1A237E),
+              color: const Color(0xffBC5EBE),
               borderRadius: BorderRadius.circular(8),
             ),
             child: const Row(
@@ -3180,7 +3391,7 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                 Expanded(
                   flex: 2,
                   child: Text(
-                    "Group Id",
+                    "Group Name",
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 14,
@@ -3204,7 +3415,7 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                 Expanded(
                   flex: 3,
                   child: Text(
-                    "Name",
+                    "Customer Name",
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 14,
@@ -3216,7 +3427,7 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                 Expanded(
                   flex: 2,
                   child: Text(
-                    "Chit ID",
+                    "Loan ID",
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 14,
@@ -3240,6 +3451,7 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
               ],
             ),
           ),
+
           const SizedBox(height: 8),
           if (_isLoading)
             Expanded(
@@ -3266,7 +3478,11 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                    const Icon(
+                      Icons.error_outline,
+                      color: Colors.red,
+                      size: 48,
+                    ),
                     const SizedBox(height: 16),
                     Text(
                       "Failed to Load Data",
@@ -3290,7 +3506,10 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                       onPressed: _refreshData,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xff1A237E),
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 12,
+                        ),
                       ),
                       child: const Text(
                         "Try Again",
@@ -3308,7 +3527,9 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Expanded(
                     child: Center(
-                      child: CircularProgressIndicator(color: Color(0xff1A237E)),
+                      child: CircularProgressIndicator(
+                        color: Color(0xff1A237E),
+                      ),
                     ),
                   );
                 }
@@ -3319,7 +3540,11 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                          const Icon(
+                            Icons.error_outline,
+                            color: Colors.red,
+                            size: 48,
+                          ),
                           const SizedBox(height: 16),
                           const Text(
                             "Data Loading Error",
@@ -3332,7 +3557,10 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                           const SizedBox(height: 8),
                           Text(
                             snapshot.error.toString(),
-                            style: const TextStyle(color: Colors.red, fontSize: 12),
+                            style: const TextStyle(
+                              color: Colors.red,
+                              fontSize: 12,
+                            ),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 20),
@@ -3365,7 +3593,11 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Icon(Icons.inbox_outlined, size: 64, color: Colors.grey),
+                                    Icon(
+                                      Icons.inbox_outlined,
+                                      size: 64,
+                                      color: Colors.grey,
+                                    ),
                                     SizedBox(height: 16),
                                     Text(
                                       "No Enrollment Data",
@@ -3391,18 +3623,31 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                                 physics: const BouncingScrollPhysics(),
                                 itemBuilder: (context, index) {
                                   final item = list[index];
-                                  final date = item["date"]?.toString() ?? "-";
+                                  final date =
+                                      item["loan_date"]?.toString() ?? "-";
                                   final formattedDate = _formatDate(date);
-                                  final group = item["group"]?.toString() ?? "-";
-                                  final amount = item["amount"]?.toString() ?? "0";
-                                  
+                                  final loanId =
+                                      item["loan_id"]?.toString() ?? "-";
+                                  final name = item["name"]?.toString() ?? "-";
+                                  final amount =
+                                      item["principal"]?.toString() ?? "0";
+                                  // final mobile =
+                                  //     item["mobile"]?.toString() ?? "-";
+                                  final Group_name =
+                                      item["group_name"]?.toString() ?? "-";
+
                                   return Container(
                                     margin: const EdgeInsets.only(bottom: 8),
-                                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 12,
+                                      horizontal: 8,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: Colors.white,
                                       borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: Colors.grey.shade300),
+                                      border: Border.all(
+                                        color: Colors.grey.shade300,
+                                      ),
                                       boxShadow: [
                                         BoxShadow(
                                           color: Colors.black.withOpacity(0.05),
@@ -3413,12 +3658,13 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                                     ),
                                     child: Row(
                                       children: [
+                                        // Group/Route
                                         Expanded(
                                           flex: 2,
                                           child: Column(
                                             children: [
                                               Text(
-                                                group,
+                                                "$Group_name",
                                                 style: const TextStyle(
                                                   fontSize: 12,
                                                   fontWeight: FontWeight.w600,
@@ -3427,17 +3673,19 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                                                 textAlign: TextAlign.center,
                                               ),
                                               const SizedBox(height: 4),
-                                              Text(
-                                                item["route"]?.toString() ?? "-",
-                                                style: const TextStyle(
-                                                  fontSize: 11,
-                                                  color: Colors.grey,
-                                                ),
-                                                textAlign: TextAlign.center,
-                                              ),
+                                              // Text(
+                                              //   "Mobile: $mobile",
+                                              //   style: const TextStyle(
+                                              //     fontSize: 11,
+                                              //     color: Colors.grey,
+                                              //   ),
+                                              //   textAlign: TextAlign.center,
+                                              // ),
                                             ],
                                           ),
                                         ),
+
+                                        // Date
                                         Expanded(
                                           flex: 2,
                                           child: Column(
@@ -3463,23 +3711,42 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                                             ],
                                           ),
                                         ),
+
+                                        // Customer Name
                                         Expanded(
                                           flex: 3,
-                                          child: Text(
-                                            item["name"]?.toString() ?? "-",
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                            textAlign: TextAlign.center,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.center,
+                                            children: [
+                                              Text(
+                                                name,
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                                textAlign: TextAlign.center,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              if (loanId != "-")
+                                                Text(
+                                                  "Loan ID: $loanId",
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                    color: Colors.grey,
+                                                  ),
+                                                  textAlign: TextAlign.center,
+                                                ),
+                                            ],
                                           ),
                                         ),
+
+                                        // Loan ID
                                         Expanded(
                                           flex: 2,
                                           child: Text(
-                                            "${item["chit"]?.toString() ?? "-"}",
+                                            loanId,
                                             style: const TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w600,
@@ -3488,10 +3755,12 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                                             textAlign: TextAlign.center,
                                           ),
                                         ),
+
+                                        // Amount
                                         Expanded(
                                           flex: 2,
                                           child: Text(
-                                            "$amount/-",
+                                            "₹$amount",
                                             style: const TextStyle(
                                               fontSize: 13,
                                               fontWeight: FontWeight.w700,
@@ -3508,9 +3777,12 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
                       ),
                       Container(
                         margin: const EdgeInsets.only(top: 16),
-                        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 16,
+                          horizontal: 16,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xff1A237E),
+                          color: const Color(0xffBC5EBE),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
@@ -3552,17 +3824,23 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
         final year = parts[0];
         final month = int.parse(parts[1]);
         final day = parts[2];
-        
+
         final monthNames = {
-          1: 'Jan', 2: 'Feb', 3: 'Mar', 4: 'Apr', 5: 'May', 6: 'Jun',
-          7: 'Jul', 8: 'Aug', 9: 'Sep', 10: 'Oct', 11: 'Nov', 12: 'Dec'
+          1: 'Jan',
+          2: 'Feb',
+          3: 'Mar',
+          4: 'Apr',
+          5: 'May',
+          6: 'Jun',
+          7: 'Jul',
+          8: 'Aug',
+          9: 'Sep',
+          10: 'Oct',
+          11: 'Nov',
+          12: 'Dec',
         };
-        
-        return {
-          'day': day,
-          'month': monthNames[month] ?? '-',
-          'year': year,
-        };
+
+        return {'day': day, 'month': monthNames[month] ?? '-', 'year': year};
       }
     } catch (e) {
       debugPrint("Error formatting date: $e");
@@ -3713,8 +3991,7 @@ class _ChitDetailsBottomPopupState extends State<ChitDetailsBottomPopup> {
         color: Color(0xffF3F3F3),
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      padding:
-          const EdgeInsets.only(top: 12, left: 16, right: 16, bottom: 24),
+      padding: const EdgeInsets.only(top: 12, left: 16, right: 16, bottom: 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -3787,7 +4064,9 @@ class _ChitDetailsBottomPopupState extends State<ChitDetailsBottomPopup> {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Expanded(
                     child: Center(
-                      child: CircularProgressIndicator(color: Color(0xff1A29C7)),
+                      child: CircularProgressIndicator(
+                        color: Color(0xff1A29C7),
+                      ),
                     ),
                   );
                 }
@@ -3828,8 +4107,9 @@ class _ChitDetailsBottomPopupState extends State<ChitDetailsBottomPopup> {
                           child: Text(
                             message,
                             style: TextStyle(
-                              color:
-                                  data["success"] == true ? Colors.green : Colors.orange,
+                              color: data["success"] == true
+                                  ? Colors.green
+                                  : Colors.orange,
                               fontWeight: FontWeight.w500,
                             ),
                             textAlign: TextAlign.center,
@@ -3837,30 +4117,42 @@ class _ChitDetailsBottomPopupState extends State<ChitDetailsBottomPopup> {
                         ),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            vertical: 12, horizontal: 10),
+                          vertical: 12,
+                          horizontal: 10,
+                        ),
                         decoration: const BoxDecoration(
                           color: Color(0xff1A237E),
-                          borderRadius:
-                              BorderRadius.vertical(top: Radius.circular(8)),
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(8),
+                          ),
                         ),
                         child: const Row(
                           children: [
                             Expanded(
-                                flex: 3,
-                                child: Text("Name",
-                                    style: TextStyle(color: Colors.white))),
+                              flex: 3,
+                              child: Text(
+                                "Name",
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
                             Expanded(
-                                flex: 2,
-                                child: Center(
-                                    child: Text("Chit ID",
-                                        style:
-                                            TextStyle(color: Colors.white)))),
+                              flex: 2,
+                              child: Center(
+                                child: Text(
+                                  "Chit ID",
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ),
+                            ),
                             Expanded(
-                                flex: 2,
-                                child: Center(
-                                    child: Text("Amount",
-                                        style:
-                                            TextStyle(color: Colors.white)))),
+                              flex: 2,
+                              child: Center(
+                                child: Text(
+                                  "Amount",
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -3870,69 +4162,77 @@ class _ChitDetailsBottomPopupState extends State<ChitDetailsBottomPopup> {
                                 child: Text(
                                   "No chit data available for today",
                                   style: TextStyle(
-                                      color: Colors.grey, fontSize: 16),
+                                    color: Colors.grey,
+                                    fontSize: 16,
+                                  ),
                                 ),
                               )
                             : ListView(
                                 physics: const BouncingScrollPhysics(),
                                 children: [
-                                  ...chitData.map((item) => Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 14, horizontal: 10),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          border: Border(
-                                              bottom: BorderSide(
-                                                  color:
-                                                      Colors.grey.shade300)),
+                                  ...chitData.map(
+                                    (item) => Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 14,
+                                        horizontal: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        border: Border(
+                                          bottom: BorderSide(
+                                            color: Colors.grey.shade300,
+                                          ),
                                         ),
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              flex: 3,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            flex: 3,
+                                            child: Text(
+                                              item["name"]?.toString() ?? "N/A",
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                          ),
+                                          Expanded(
+                                            flex: 2,
+                                            child: Center(
                                               child: Text(
-                                                item["name"]?.toString() ??
+                                                item["chit_id"]?.toString() ??
                                                     "N/A",
                                                 style: const TextStyle(
-                                                    fontWeight:
-                                                        FontWeight.w500),
-                                              ),
-                                            ),
-                                            Expanded(
-                                              flex: 2,
-                                              child: Center(
-                                                child: Text(
-                                                  item["chit_id"]
-                                                          ?.toString() ??
-                                                      "N/A",
-                                                  style: const TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.w500),
+                                                  fontWeight: FontWeight.w500,
                                                 ),
                                               ),
                                             ),
-                                            Expanded(
-                                              flex: 2,
-                                              child: Center(
-                                                child: Text(
-                                                  "${item["amount"]?.toString() ?? "0"}/-",
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w600,
-                                                    color: Color(0xff1A29C7),
-                                                  ),
+                                          ),
+                                          Expanded(
+                                            flex: 2,
+                                            child: Center(
+                                              child: Text(
+                                                "${item["amount"]?.toString() ?? "0"}/-",
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Color(0xff1A29C7),
                                                 ),
                                               ),
                                             ),
-                                          ],
-                                        ),
-                                      )),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                        vertical: 14, horizontal: 10),
+                                      vertical: 14,
+                                      horizontal: 10,
+                                    ),
                                     decoration: const BoxDecoration(
                                       color: Colors.white,
                                       borderRadius: BorderRadius.vertical(
-                                          bottom: Radius.circular(8)),
+                                        bottom: Radius.circular(8),
+                                      ),
                                     ),
                                     child: Row(
                                       mainAxisAlignment:
@@ -3941,9 +4241,10 @@ class _ChitDetailsBottomPopupState extends State<ChitDetailsBottomPopup> {
                                         const Text(
                                           "Total Amount",
                                           style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 18,
-                                              color: Color(0xff1A29C7)),
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 18,
+                                            color: Color(0xff1A29C7),
+                                          ),
                                         ),
                                         Text(
                                           "$totalAmount/-",
@@ -3965,19 +4266,26 @@ class _ChitDetailsBottomPopupState extends State<ChitDetailsBottomPopup> {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xffF8981D),
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                             padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
-                          onPressed: () {Navigator.push(
-  context,
-  MaterialPageRoute(builder: (context) => recipt1()),
-);
-},
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => recipt1(),
+                              ),
+                            );
+                          },
                           icon: const Icon(Icons.add, color: Colors.white),
-                          label: const Text("New  Chit Recepit",
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w500)),
+                          label: const Text(
+                            "New  Chit Recepit",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -4038,14 +4346,14 @@ class _LoanDetailsBottomPopupState extends State<LoanDetailsBottomPopup> {
         });
       }
 
-      final url = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
+      final url = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
 
       final now = DateTime.now();
       final todayDate =
           "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
 
       final body = {
-        "type": "107",
+        "type": "138",
         "lt": widget.lt,
         "ln": widget.ln,
         "device_id": widget.deviceId,
@@ -4133,8 +4441,7 @@ class _LoanDetailsBottomPopupState extends State<LoanDetailsBottomPopup> {
         color: Color(0xffF3F3F3),
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      padding:
-          const EdgeInsets.only(top: 12, left: 16, right: 16, bottom: 24),
+      padding: const EdgeInsets.only(top: 12, left: 16, right: 16, bottom: 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -4207,7 +4514,9 @@ class _LoanDetailsBottomPopupState extends State<LoanDetailsBottomPopup> {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Expanded(
                     child: Center(
-                      child: CircularProgressIndicator(color: Color(0xff1A29C7)),
+                      child: CircularProgressIndicator(
+                        color: Color(0xff1A29C7),
+                      ),
                     ),
                   );
                 }
@@ -4248,8 +4557,9 @@ class _LoanDetailsBottomPopupState extends State<LoanDetailsBottomPopup> {
                           child: Text(
                             message,
                             style: TextStyle(
-                              color:
-                                  data["success"] == true ? Colors.green : Colors.orange,
+                              color: data["success"] == true
+                                  ? Colors.green
+                                  : Colors.orange,
                               fontWeight: FontWeight.w500,
                             ),
                             textAlign: TextAlign.center,
@@ -4257,30 +4567,42 @@ class _LoanDetailsBottomPopupState extends State<LoanDetailsBottomPopup> {
                         ),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            vertical: 12, horizontal: 10),
+                          vertical: 12,
+                          horizontal: 10,
+                        ),
                         decoration: const BoxDecoration(
-                          color: Color(0xff1A237E),
-                          borderRadius:
-                              BorderRadius.vertical(top: Radius.circular(8)),
+                          color: Color(0xffBC5EBE),
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(8),
+                          ),
                         ),
                         child: const Row(
                           children: [
                             Expanded(
-                                flex: 3,
-                                child: Text("Name",
-                                    style: TextStyle(color: Colors.white))),
+                              flex: 3,
+                              child: Text(
+                                "Name",
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
                             Expanded(
-                                flex: 2,
-                                child: Center(
-                                    child: Text("Loan ID",
-                                        style:
-                                            TextStyle(color: Colors.white)))),
+                              flex: 2,
+                              child: Center(
+                                child: Text(
+                                  "Loan ID",
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ),
+                            ),
                             Expanded(
-                                flex: 2,
-                                child: Center(
-                                    child: Text("Amount",
-                                        style:
-                                            TextStyle(color: Colors.white)))),
+                              flex: 2,
+                              child: Center(
+                                child: Text(
+                                  "Amount",
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -4290,69 +4612,77 @@ class _LoanDetailsBottomPopupState extends State<LoanDetailsBottomPopup> {
                                 child: Text(
                                   "No loan data available for today",
                                   style: TextStyle(
-                                      color: Colors.grey, fontSize: 16),
+                                    color: Colors.grey,
+                                    fontSize: 16,
+                                  ),
                                 ),
                               )
                             : ListView(
                                 physics: const BouncingScrollPhysics(),
                                 children: [
-                                  ...loanData.map((item) => Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 14, horizontal: 10),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          border: Border(
-                                              bottom: BorderSide(
-                                                  color:
-                                                      Colors.grey.shade300)),
+                                  ...loanData.map(
+                                    (item) => Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 14,
+                                        horizontal: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        border: Border(
+                                          bottom: BorderSide(
+                                            color: Colors.grey.shade300,
+                                          ),
                                         ),
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              flex: 3,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            flex: 3,
+                                            child: Text(
+                                              item["name"]?.toString() ?? "N/A",
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                          ),
+                                          Expanded(
+                                            flex: 2,
+                                            child: Center(
                                               child: Text(
-                                                item["name"]?.toString() ??
+                                                item["loan_id"]?.toString() ??
                                                     "N/A",
                                                 style: const TextStyle(
-                                                    fontWeight:
-                                                        FontWeight.w500),
-                                              ),
-                                            ),
-                                            Expanded(
-                                              flex: 2,
-                                              child: Center(
-                                                child: Text(
-                                                  item["loan_id"]
-                                                          ?.toString() ??
-                                                      "N/A",
-                                                  style: const TextStyle(
-                                                      fontWeight:
-                                                        FontWeight.w500),
+                                                  fontWeight: FontWeight.w500,
                                                 ),
                                               ),
                                             ),
-                                            Expanded(
-                                              flex: 2,
-                                              child: Center(
-                                                child: Text(
-                                                  "${item["amount"]?.toString() ?? "0"}/-",
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w600,
-                                                    color: Color(0xff1A29C7),
-                                                  ),
+                                          ),
+                                          Expanded(
+                                            flex: 2,
+                                            child: Center(
+                                              child: Text(
+                                                "${item["amount"]?.toString() ?? "0"}/-",
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Color(0xff1A29C7),
                                                 ),
                                               ),
                                             ),
-                                          ],
-                                        ),
-                                      )),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                        vertical: 14, horizontal: 10),
+                                      vertical: 14,
+                                      horizontal: 10,
+                                    ),
                                     decoration: const BoxDecoration(
                                       color: Colors.white,
                                       borderRadius: BorderRadius.vertical(
-                                          bottom: Radius.circular(8)),
+                                        bottom: Radius.circular(8),
+                                      ),
                                     ),
                                     child: Row(
                                       mainAxisAlignment:
@@ -4361,9 +4691,10 @@ class _LoanDetailsBottomPopupState extends State<LoanDetailsBottomPopup> {
                                         const Text(
                                           "Total Amount",
                                           style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 18,
-                                              color: Color(0xff1A29C7)),
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 18,
+                                            color: Color(0xff1A29C7),
+                                          ),
                                         ),
                                         Text(
                                           "$totalAmount/-",
@@ -4383,20 +4714,27 @@ class _LoanDetailsBottomPopupState extends State<LoanDetailsBottomPopup> {
                         width: double.infinity,
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xffF8981D),
+                            backgroundColor: const Color(0xffBC5EBE),
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                           ),
-                          onPressed: () {Navigator.push(
-  context,
-  MaterialPageRoute(builder: (context) => Loanrecepitscreen1()),
-);
-},
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => Loanrecepitscreen1(),
+                              ),
+                            );
+                          },
                           icon: const Icon(Icons.add, color: Colors.white),
-                          label: const Text("New Loan Recepit",
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w500)),
+                          label: const Text(
+                            "New Loan Recepit",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -4434,7 +4772,8 @@ class BusinessReportBottomPopup extends StatefulWidget {
   });
 
   @override
-  State<BusinessReportBottomPopup> createState() => _BusinessReportBottomPopupState();
+  State<BusinessReportBottomPopup> createState() =>
+      _BusinessReportBottomPopupState();
 }
 
 class _BusinessReportBottomPopupState extends State<BusinessReportBottomPopup> {
@@ -4448,82 +4787,83 @@ class _BusinessReportBottomPopupState extends State<BusinessReportBottomPopup> {
     _businessReportFuture = _fetchBusinessReportData();
   }
 
-Future<Map<String, dynamic>> _fetchBusinessReportData() async {
-  try {
-    if (mounted) {
-      setState(() {
-        _isLoading = true;
-        _errorMessage = '';
-      });
-    }
+  Future<Map<String, dynamic>> _fetchBusinessReportData() async {
+    try {
+      if (mounted) {
+        setState(() {
+          _isLoading = true;
+          _errorMessage = '';
+        });
+      }
 
-    // --- compute today's date in yyyy-MM-dd format (device local timezone) ---
-    final today = DateTime.now();
-    final todayStr = DateFormat('yyyy-MM-dd').format(today);
-    debugPrint("📅 Fetching Business Report for date: $todayStr");
+      // --- compute today's date in yyyy-MM-dd format (device local timezone) ---
+      final today = DateTime.now();
+      final todayStr = DateFormat('yyyy-MM-dd').format(today);
+      debugPrint("📅 Fetching Business Report for date: $todayStr");
 
-    final body = {
-      "type": "115",
-      "cid": widget.cid,
-      "lt": widget.lt,
-      "ln": widget.ln,
-      "device_id": widget.deviceId,
-      "led_id": widget.ledId,
-      "date": todayStr,
-    };
-
-    debugPrint("📊 BUSINESS REPORT API 115 CALL ===> $body");
-
-    final response = await http.post(
-      Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
-      body: body,
-    );
-
-    if (response.statusCode != 200) {
-      throw Exception("HTTP ${response.statusCode}: ${response.body}");
-    }
-
-    final data = jsonDecode(response.body);
-    debugPrint("📊 BUSINESS REPORT RESPONSE ===> ${data['data']?.length ?? 0} agents");
-
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-      });
-    }
-
-    if (data["error"] == false) {
-      return {
-        "success": true,
-        "data": data["data"] ?? [],
-        "overall_total": data["overall_total"] ?? 0,
-        "message": data["message"] ?? "Business report fetched successfully",
+      final body = {
+        "type": "115",
+        "cid": widget.cid,
+        "lt": widget.lt,
+        "ln": widget.ln,
+        "device_id": widget.deviceId,
+        "led_id": widget.ledId,
+        "date": todayStr,
       };
-    } else {
+
+      debugPrint("📊 BUSINESS REPORT API 115 CALL ===> $body");
+
+      final response = await http.post(
+        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+        body: body,
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception("HTTP ${response.statusCode}: ${response.body}");
+      }
+
+      final data = jsonDecode(response.body);
+      debugPrint(
+        "📊 BUSINESS REPORT RESPONSE ===> ${data['data']?.length ?? 0} agents",
+      );
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+
+      if (data["error"] == false) {
+        return {
+          "success": true,
+          "data": data["data"] ?? [],
+          "overall_total": data["overall_total"] ?? 0,
+          "message": data["message"] ?? "Business report fetched successfully",
+        };
+      } else {
+        return {
+          "success": false,
+          "data": [],
+          "overall_total": 0,
+          "error": data["message"] ?? "Failed to fetch business report",
+        };
+      }
+    } catch (e) {
+      debugPrint("❌ Business Report API error: $e");
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.toString();
+        });
+      }
       return {
         "success": false,
         "data": [],
         "overall_total": 0,
-        "error": data["message"] ?? "Failed to fetch business report",
+        "error": e.toString(),
       };
     }
-  } catch (e) {
-    debugPrint("❌ Business Report API error: $e");
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-        _errorMessage = e.toString();
-      });
-    }
-    return {
-      "success": false,
-      "data": [],
-      "overall_total": 0,
-      "error": e.toString(),
-    };
   }
-}
-
 
   void _refreshData() {
     setState(() {
@@ -4592,7 +4932,11 @@ Future<Map<String, dynamic>> _fetchBusinessReportData() async {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                    const Icon(
+                      Icons.error_outline,
+                      color: Colors.red,
+                      size: 48,
+                    ),
                     const SizedBox(height: 16),
                     Text(
                       "Failed to Load Business Report",
@@ -4616,7 +4960,10 @@ Future<Map<String, dynamic>> _fetchBusinessReportData() async {
                       onPressed: _refreshData,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xff1A237E),
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 12,
+                        ),
                       ),
                       child: const Text(
                         "Try Again",
@@ -4634,7 +4981,9 @@ Future<Map<String, dynamic>> _fetchBusinessReportData() async {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Expanded(
                     child: Center(
-                      child: CircularProgressIndicator(color: Color(0xff1A237E)),
+                      child: CircularProgressIndicator(
+                        color: Color(0xff1A237E),
+                      ),
                     ),
                   );
                 }
@@ -4645,7 +4994,11 @@ Future<Map<String, dynamic>> _fetchBusinessReportData() async {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                          const Icon(
+                            Icons.error_outline,
+                            color: Colors.red,
+                            size: 48,
+                          ),
                           const SizedBox(height: 16),
                           const Text(
                             "Data Loading Error",
@@ -4658,7 +5011,10 @@ Future<Map<String, dynamic>> _fetchBusinessReportData() async {
                           const SizedBox(height: 8),
                           Text(
                             snapshot.error.toString(),
-                            style: const TextStyle(color: Colors.red, fontSize: 12),
+                            style: const TextStyle(
+                              color: Colors.red,
+                              fontSize: 12,
+                            ),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 20),
@@ -4755,7 +5111,9 @@ Future<Map<String, dynamic>> _fetchBusinessReportData() async {
                                 ),
                               ),
                               const SizedBox(height: 16),
-                              ...filteredAgents.map((agent) => _buildAgentCard(agent)).toList(),
+                              ...filteredAgents
+                                  .map((agent) => _buildAgentCard(agent))
+                                  .toList(),
                             ],
                           ),
                         ),
@@ -4812,10 +5170,7 @@ Future<Map<String, dynamic>> _fetchBusinessReportData() async {
                 const SizedBox(height: 2),
                 Text(
                   "ID: $ledId",
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Colors.grey,
-                  ),
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
                 ),
               ],
             ),
@@ -4894,7 +5249,8 @@ class BranchReportBottomPopup extends StatefulWidget {
   });
 
   @override
-  State<BranchReportBottomPopup> createState() => _BranchReportBottomPopupState();
+  State<BranchReportBottomPopup> createState() =>
+      _BranchReportBottomPopupState();
 }
 
 class _BranchReportBottomPopupState extends State<BranchReportBottomPopup> {
@@ -5044,7 +5400,11 @@ class _BranchReportBottomPopupState extends State<BranchReportBottomPopup> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                    const Icon(
+                      Icons.error_outline,
+                      color: Colors.red,
+                      size: 48,
+                    ),
                     const SizedBox(height: 16),
                     Text(
                       "Failed to Load Branch Report",
@@ -5068,7 +5428,10 @@ class _BranchReportBottomPopupState extends State<BranchReportBottomPopup> {
                       onPressed: _refreshData,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xff1A237E),
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 12,
+                        ),
                       ),
                       child: const Text(
                         "Try Again",
@@ -5086,7 +5449,9 @@ class _BranchReportBottomPopupState extends State<BranchReportBottomPopup> {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Expanded(
                     child: Center(
-                      child: CircularProgressIndicator(color: Color(0xff1A237E)),
+                      child: CircularProgressIndicator(
+                        color: Color(0xff1A237E),
+                      ),
                     ),
                   );
                 }
@@ -5097,7 +5462,11 @@ class _BranchReportBottomPopupState extends State<BranchReportBottomPopup> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.error_outline, color: Colors.red, size: 48),
+                          const Icon(
+                            Icons.error_outline,
+                            color: Colors.red,
+                            size: 48,
+                          ),
                           const SizedBox(height: 16),
                           const Text(
                             "Data Loading Error",
@@ -5110,7 +5479,10 @@ class _BranchReportBottomPopupState extends State<BranchReportBottomPopup> {
                           const SizedBox(height: 8),
                           Text(
                             snapshot.error.toString(),
-                            style: const TextStyle(color: Colors.red, fontSize: 12),
+                            style: const TextStyle(
+                              color: Colors.red,
+                              fontSize: 12,
+                            ),
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 20),
@@ -5210,7 +5582,9 @@ class _BranchReportBottomPopupState extends State<BranchReportBottomPopup> {
                                 ),
                               ),
                               const SizedBox(height: 16),
-                              ...sortedBranches.map((branch) => _buildBranchCard(branch)).toList(),
+                              ...sortedBranches
+                                  .map((branch) => _buildBranchCard(branch))
+                                  .toList(),
                             ],
                           ),
                         ),
@@ -5267,7 +5641,7 @@ class _BranchReportBottomPopupState extends State<BranchReportBottomPopup> {
             ),
           ),
           const SizedBox(width: 12),
-          
+
           // Branch Name
           Expanded(
             flex: 3,
@@ -5287,15 +5661,12 @@ class _BranchReportBottomPopupState extends State<BranchReportBottomPopup> {
                 const SizedBox(height: 2),
                 Text(
                   "Branch ID: $branchId",
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Colors.grey,
-                  ),
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
                 ),
               ],
             ),
           ),
-          
+
           // Amount
           Expanded(
             flex: 2,
@@ -5314,10 +5685,7 @@ class _BranchReportBottomPopupState extends State<BranchReportBottomPopup> {
                 const SizedBox(height: 2),
                 Text(
                   _getAmountInWords(totalAmount),
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: Colors.grey,
-                  ),
+                  style: const TextStyle(fontSize: 10, color: Colors.grey),
                   textAlign: TextAlign.right,
                   maxLines: 2,
                 ),
@@ -5378,7 +5746,10 @@ class VerticalDottedGridPainter extends CustomPainter {
       ..color = Colors.black12
       ..strokeWidth = 1.2;
     canvas.drawLine(
-        Offset(0, size.height), Offset(size.width, size.height), baseline);
+      Offset(0, size.height),
+      Offset(size.width, size.height),
+      baseline,
+    );
   }
 
   @override

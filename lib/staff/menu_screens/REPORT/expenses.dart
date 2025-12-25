@@ -109,13 +109,13 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
   // -------- Fetch Expense Suggestions API --------
   Future<void> _fetchExpenseSuggestions() async {
     try {
-      final uri = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
+      final uri = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
       final response = await http.post(uri, body: {
         "cid": cid ?? "",
         "lt": lt ?? "",
         "ln": ln ?? "",
         "device_id": deviceId ?? "",
-        "type": "77",
+        "type": "141",
         "uid": uid?.toString() ?? "",
       });
 
@@ -135,33 +135,44 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
   }
 
   // -------- Fetch PayType API --------
-  Future<void> _fetchPayTypes() async {
-    try {
-      final uri = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
-      final response = await http.post(uri, body: {
-        "cid": cid ?? "",
-        "lt": lt ?? "",
-        "ln": ln ?? "",
-        "device_id": deviceId ?? "",
-        "type": "80",
-      });
+Future<void> _fetchPayTypes() async {
+  try {
+    final uri = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
+    final response = await http.post(uri, body: {
+      "cid": cid ?? "",
+      "lt": lt ?? "",
+      "ln": ln ?? "",
+      "device_id": deviceId ?? "",
+      "type": "116",
+    });
 
-      debugPrint("📥 PayType response: ${response.body}");
+    debugPrint("📥 PayType response: ${response.body}");
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data["status"] == true && data["data"] != null) {
-          setState(() {
-            payTypeOptions = (data["data"] as List)
-                .map((e) => PayTypeOption.fromJson(e as Map<String, dynamic>))
-                .toList();
-          });
-        }
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+
+      if (data["error"] == false &&
+          data["subscriber"] != null &&
+          data["subscriber"]["data"] != null) {
+
+        final List list = data["subscriber"]["data"];
+
+        setState(() {
+          payTypeOptions =
+              list.map((e) => PayTypeOption.fromJson(e)).toList();
+        });
+      } else {
+        debugPrint("❌ PayType data missing");
       }
-    } catch (e) {
-      debugPrint("❌ Error fetching pay types: $e");
+    } else {
+      debugPrint("❌ PayType API failed: ${response.statusCode}");
     }
+  } catch (e) {
+    debugPrint("❌ Error fetching pay types: $e");
   }
+}
+
+
 
   Future<void> _pickImage() async {
     final picker = ImagePicker();
@@ -229,14 +240,14 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
 
     setState(() => _isLoading = true);
 
-    final uri = Uri.parse("https://chitsoft.in/wapp/api/chit_api/");
+    final uri = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
     final request = http.MultipartRequest('POST', uri);
 
     request.fields['cid'] = cid!;
     request.fields['lt'] = lt ?? '';
     request.fields['ln'] = ln ?? '';
     request.fields['device_id'] = deviceId!;
-    request.fields['type'] = "84";
+    request.fields['type'] = "142";
     request.fields['u_name'] = selectedExpense!.value; // expense id
     request.fields['p_type'] = selectedPayType!.id; // pay type id
     request.fields['amount'] = amountController.text;

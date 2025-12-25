@@ -12,14 +12,14 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 import 'package:geolocator/geolocator.dart';
 
-class VerificationScreen extends StatefulWidget {
-  const VerificationScreen({super.key});
+class VerificationloanScreen extends StatefulWidget {
+  const VerificationloanScreen({super.key});
 
   @override
-  State<VerificationScreen> createState() => _VerificationScreenState();
+  State<VerificationloanScreen> createState() => _VerificationloanScreenState();
 }
 
-class _VerificationScreenState extends State<VerificationScreen> {
+class _VerificationloanScreenState extends State<VerificationloanScreen> {
   final TextEditingController chitIdController = TextEditingController();
   final TextEditingController loanIdController = TextEditingController();
   final TextEditingController ledgerNameController = TextEditingController();
@@ -170,7 +170,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
       final resp = await http.post(
         Uri.parse('https://chitsoft.in/wapp/api/chit_api/'),
         body: {
-          'type': '99',
+          'type': '102',
           'cid': _cid ?? '',
           'lt': ltController.text,
           'ln': lnController.text,
@@ -236,11 +236,11 @@ class _VerificationScreenState extends State<VerificationScreen> {
     try {
       final req = http.MultipartRequest(
         "POST",
-        Uri.parse("https://chitsoft.in/wapp/api/chit_api/"),
+        Uri.parse("https://microfinsoft.com/wapp/api/mobile/"),
       );
 
       req.fields.addAll({
-        "type": "97",
+        "type": "144",
         "cid": _cid ?? "",
         "lt": ltController.text,
         "ln": lnController.text,
@@ -335,32 +335,32 @@ class _VerificationScreenState extends State<VerificationScreen> {
           _gap(),
 
           // Chit Autocomplete
-          Autocomplete<Map<String, dynamic>>(
-            optionsBuilder: (tv) {
-              if (tv.text.isEmpty) return const Iterable.empty();
-              return _search(
-                chitList,
-                tv.text,
-                ids: ["chit_id", "id"],
-                names: ["chit_name", "ledger_name"],
-              );
-            },
-            displayStringForOption: (opt) =>
-                "${_pick(opt, ["chit_id"])} - ${_pick(opt, ["chit_name", "ledger_name"])}",
-            onSelected: (opt) {
-              chitIdController.text = _pick(opt, ["chit_id"]);
-              ledgerNameController.text =
-                  _pick(opt, ["chit_name", "ledger_name"]);
-              mobileController.text = _pick(opt, ["mobile"]);
-              addressController.text = _pick(opt, ["address"]);
-            },
-            fieldViewBuilder: (_, ctrl, node, __) => TextField(
-              controller: ctrl,
-              focusNode: node,
-              style: TextStyle(fontSize: fontSize),
-              decoration: _dec("Chit ID / Name"),
-            ),
-          ),
+          // Autocomplete<Map<String, dynamic>>(
+          //   optionsBuilder: (tv) {
+          //     if (tv.text.isEmpty) return const Iterable.empty();
+          //     return _search(
+          //       chitList,
+          //       tv.text,
+          //       ids: ["chit_id", "id"],
+          //       names: ["chit_name", "ledger_name"],
+          //     );
+          //   },
+          //   displayStringForOption: (opt) =>
+          //       "${_pick(opt, ["chit_id"])} - ${_pick(opt, ["chit_name", "ledger_name"])}",
+          //   onSelected: (opt) {
+          //     chitIdController.text = _pick(opt, ["chit_id"]);
+          //     ledgerNameController.text =
+          //         _pick(opt, ["chit_name", "ledger_name"]);
+          //     mobileController.text = _pick(opt, ["mobile"]);
+          //     addressController.text = _pick(opt, ["address"]);
+          //   },
+          //   fieldViewBuilder: (_, ctrl, node, __) => TextField(
+          //     controller: ctrl,
+          //     focusNode: node,
+          //     style: TextStyle(fontSize: fontSize),
+          //     decoration: _dec("Chit ID / Name"),
+          //   ),
+          // ),
 
           _gap(),
 

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
-import 'package:microfinsoft_flutter/staff/menu_screens/ENROLLEMENT/createtempid.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/Verification/loan_application.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/ENROLLEMENT/create_loanid.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/ENROLLEMENT/enrollmentscreen.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/ENROLLEMENT/newcustomer.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/HOME/attendanceapprove.dart';
@@ -9,9 +10,11 @@ import 'package:microfinsoft_flutter/staff/menu_screens/RECEPIT/viewchit.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/RECEPIT/viewloan.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/loancollectionreport1.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/rootaudit.dart';
-import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/subscriberreport.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/customerreport.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/tempidreport1.dart';
-import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/verification.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/Verification/new_lead.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/Verification/document_verification.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/Verification/verification.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/VIEW&STATEMENT/loanstatement.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/VIEW&STATEMENT/ministatement.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/VIEW&STATEMENT/passbookcheck.dart' hide LedgerView;
@@ -58,7 +61,7 @@ class DrawerScreen extends StatefulWidget {
 class _DrawerScreenState extends State<DrawerScreen> {
   late double screenWidth; // <--- ADD THIS
 
-  final Color primaryColor = const Color(0xFF1A237E);
+  final Color primaryColor = const Color.fromARGB(255, 219, 11, 226);
   final Color secondaryColor = const Color(0xFF3949AB);
   final Color accentColor = const Color(0xFF5C6BC0);
   final Color backgroundColor = const Color(0xFFF5F7FF);
@@ -134,10 +137,10 @@ class _DrawerScreenState extends State<DrawerScreen> {
   }
 
   Future<void> _logoutApiCall() async {
-    final url = Uri.parse('https://chitsoft.in/wapp/api/chit_api/');
+    final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
     try {
       var request = http.MultipartRequest('POST', url);
-      request.fields['type'] = '5';
+      request.fields['type'] = '133';
       request.fields['lt'] = lt.isNotEmpty ? lt : '12345';
       request.fields['ln'] = ln.isNotEmpty ? ln : '12345';
       request.fields['device_id'] = deviceId.isNotEmpty ? deviceId : '12345';
@@ -222,6 +225,7 @@ class _DrawerScreenState extends State<DrawerScreen> {
     'ENROLLMENT': const Color(0xFFE91E63), // Pink
     'REPORTS': const Color(0xFF00BCD4), // Cyan
     'OTHERS': const Color(0xFF795548), // Brown
+    
   };
 
   Color getSectionColor(String section) {
@@ -619,7 +623,7 @@ class _DrawerScreenState extends State<DrawerScreen> {
                             cid: storedCid,
                           ), section: 'HOME'),
                           menuRow(Icons.calendar_today_outlined, 'Attendance', Attendance(token: '', uid: '', cid: '', name: '', mobile: '',), section: 'HOME'),
-                          menuRow(Icons.checklist_outlined, 'Attendance Approve', AttendanceApprove(), section: 'HOME'),
+                         // menuRow(Icons.checklist_outlined, 'Attendance Approve', AttendanceApprove(), section: 'HOME'),
                         ],
                       ),
 
@@ -673,6 +677,18 @@ class _DrawerScreenState extends State<DrawerScreen> {
                         
                         ],
                       ),
+                      _buildCollapsibleSection(
+                        title: 'Verification',
+                        menuItems: [
+                          menuRow(Icons.currency_exchange_outlined, 'Verification', VerificationloanScreen(), section: 'REPORTS'),
+                          menuRow(Icons.currency_exchange_outlined, 'New Lead', ApplicationScreen(), section: 'REPORTS'),
+                           menuRow(Icons.document_scanner_outlined, 'Document Verification', DocumentVerification(), section: 'REPORTS'),
+
+                           menuRow(Icons.currency_exchange_outlined, 'Loan Application', VerificationScreen(), section: 'REPORTS'),
+                        
+                        
+                        ],
+                      ),
 
                       // REPORTS Section
                       _buildCollapsibleSection(
@@ -681,8 +697,8 @@ class _DrawerScreenState extends State<DrawerScreen> {
                           menuRow(Icons.show_chart_outlined, 'Loan Collection Report', const LoanCollectionReport(), section: 'REPORTS'),
                           menuRow(Icons.person_search_outlined, 'Customer Report', const SubscriberReportScreen(), section: 'REPORTS'),
                         //  menuRow(Icons.numbers_outlined, 'Temp ID Report', const TempIDReportScreen(), section: 'REPORTS'),
-                          menuRow(Icons.currency_exchange_outlined, 'Expenses Report', ExpenseScreen(), section: 'REPORTS'),
-                          menuRow(Icons.verified_user_outlined, 'Verification Report', VerificationScreen(), section: 'REPORTS'),
+                          // menuRow(Icons.currency_exchange_outlined, 'Expenses Report', ExpenseScreen(), section: 'REPORTS'),
+                          // menuRow(Icons.verified_user_outlined, 'Verification Report', VerificationScreen(), section: 'REPORTS'),
                         //  menuRow(Icons.route_outlined, 'Root Audit', RootauditScreen(), section: 'REPORTS'),
                         ],
                       ),

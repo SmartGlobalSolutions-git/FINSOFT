@@ -159,6 +159,7 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        print("save:$data");
         if (data['status'] == 'success') {
           _savedReceipts.add(data['receipt_data']);
         }
@@ -464,14 +465,14 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
                 _actionButton(
                   _isSaved ? "Saved" : "Save",
                   Colors.white,
-                  Colors.orange,
+                  const Color(0xff704398),
                   width,
                   height,
                   onTap: _isLoading || _isSaved ? null : _saveReceiptData,
                 ),
                 _actionButton(
                   "Save & Print",
-                  Colors.orange,
+                  const Color(0xff704398),
                   Colors.white,
                   width,
                   height,

@@ -37,7 +37,7 @@ class CheckInRequest {
   Map<String, dynamic> toMap() {
     return {
       'uid': uid, // uid is first
-      'type': '42',
+      'type': '131',
       'cid': cid,
       'lt': lt,
       'ln': ln,
@@ -88,7 +88,7 @@ class CheckOutRequest {
   Map<String, dynamic> toMap() {
     return {
       'uid': uid, // uid is first
-      'type': '43',
+      'type': '132',
       'cid': cid,
       'lt': lt,
       'ln': ln,
@@ -131,7 +131,7 @@ class BreakStartRequest {
   Map<String, dynamic> toMap() {
     return {
       'uid': uid, // uid is first
-      'type': '44',
+      'type': '134',
       'cid': cid,
       'lt': lt,
       'ln': ln,
@@ -151,6 +151,7 @@ class BreakEndRequest {
   final String ln;
   final String deviceId;
   final String ledId;
+  
   final String eLoc;
   final String eLocType;
   final String eTime;
@@ -176,7 +177,7 @@ class BreakEndRequest {
   Map<String, dynamic> toMap() {
     return {
       'uid': uid, // uid is first
-      'type': '45',
+      'type': '135',
       'cid': cid,
       'lt': lt,
       'ln': ln,
@@ -214,7 +215,7 @@ class BreakUploadRequest {
   Map<String, dynamic> toMap() {
     return {
       'uid': uid, // uid is first
-      'type': '78',
+      'type': '137',
       'cid': cid,
       'lt': lt,
       'ln': ln,
@@ -249,7 +250,7 @@ class TotalUploadRequest {
   Map<String, dynamic> toMap() {
     return {
       'uid': uid, // uid is first
-      'type': '47',
+      'type': '136',
       'cid': cid,
       'lt': lt,
       'ln': ln,
@@ -303,6 +304,7 @@ class CheckInData {
   CheckInData({
     this.uid,
     this.cid,
+    
     this.ledId,
     this.inTime,
     this.inKm,
@@ -371,7 +373,7 @@ class CheckOutData {
 }
 
 class AttendanceApi {
-  static const String _baseUrl = 'https://chitsoft.in/wapp/api/chit_api/';
+  static const String _baseUrl = 'https://microfinsoft.com/wapp/api/mobile/';
 
   static Future<AttendanceResponse> checkIn(
       CheckInRequest request, {
@@ -416,7 +418,7 @@ class AttendanceApi {
       final streamedResponse = await multipartRequest.send();
       final response = await http.Response.fromStream(streamedResponse);
 
-      print('Response Status: ${response.statusCode}');
+      print('Response in Status: ${response.statusCode}');
       print('Response Body: ${response.body}');
 
       if (response.statusCode == 200) {
@@ -479,7 +481,7 @@ class AttendanceApi {
       final streamedResponse = await multipartRequest.send();
       final response = await http.Response.fromStream(streamedResponse);
 
-      print('Response Status: ${response.statusCode}');
+      print('Responsejjj Status: ${response.statusCode}');
       print('Response Body: ${response.body}');
 
       if (response.statusCode == 200) {

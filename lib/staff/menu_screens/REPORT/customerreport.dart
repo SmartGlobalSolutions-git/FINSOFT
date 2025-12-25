@@ -73,8 +73,8 @@ class _SubscriberReportScreenState extends State<SubscriberReportScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   // API Config
-  static const String apiUrl = 'https://chitsoft.in/wapp/api/chit_api/';
-  static const String type = '87'; // Fixed for this report
+  static const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+  static const String type = '148'; // Fixed for this report
 
   @override
   void initState() {
@@ -170,7 +170,7 @@ class _SubscriberReportScreenState extends State<SubscriberReportScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          "Subscriber Report",
+          "Customer Report",
           style: GoogleFonts.nunito(
             color: const Color(0xff1A237E),
             fontSize: width * 0.050,

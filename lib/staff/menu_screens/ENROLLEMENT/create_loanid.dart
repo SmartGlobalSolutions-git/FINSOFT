@@ -52,6 +52,9 @@ class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
 
   bool isLoading = true;
 
+
+  
+
   @override
   void initState() {
     super.initState();
@@ -269,128 +272,130 @@ class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
   Future<void> fetchAgents() async {}
   Future<void> fetchCollectionTypes() async {}
 
-  Future<void> _saveTempId() async {
-    // Validate required fields
-    if (_nameController.text.isEmpty) {
-      _showError('Please enter Name');
-      return;
-    }
-    if (_mobileController.text.isEmpty) {
-      _showError('Please enter Mobile');
-      return;
-    }
-    if (_dateController.text.isEmpty) {
-      _showError('Please select Joining Date');
-      return;
-    }
-    if (_loanTypeValue == null) {
-      _showError('Please select Loan Type');
-      return;
-    }
-    if (_principalController.text.isEmpty) {
-      _showError('Please enter Principal Amount');
-      return;
-    }
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final lt = prefs.getString('lt') ?? '145';
-      final ln = prefs.getString('ln') ?? '145';
-      final deviceId = prefs.getString('device_id') ?? '12345';
-      final cid = prefs.getString('cid') ?? '21472147';
-      final token = prefs.getString('token') ?? '';
-
-      // Format dates to match API requirements
-      String formattedDate = '';
-      if (_dateController.text.isNotEmpty) {
-        try {
-          final date = DateFormat("dd/MM/yyyy").parse(_dateController.text);
-          formattedDate = DateFormat("yyyy-MM-dd").format(date);
-        } catch (e) {
-          formattedDate = _dateController.text;
-        }
-      }
-
-      String formattedDueStart = '';
-      if (_dueStartController.text.isNotEmpty) {
-        try {
-          final date = DateFormat("dd/MM/yyyy").parse(_dueStartController.text);
-          formattedDueStart = DateFormat("yyyy-MM-dd").format(date);
-        } catch (e) {
-          formattedDueStart = _dueStartController.text;
-        }
-      }
-
-      String formattedDueEnd = '';
-      if (_dueEndController.text.isNotEmpty) {
-        try {
-          final date = DateFormat("dd/MM/yyyy").parse(_dueEndController.text);
-          formattedDueEnd = DateFormat("yyyy-MM-dd").format(date);
-        } catch (e) {
-          formattedDueEnd = _dueEndController.text;
-        }
-      }
-
-      final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Authorization': 'Bearer $token',
-        },
-        body: {
-          'type': '122',
-          'cid': cid,
-          'ln': ln,
-          'lt': lt,
-          'device_id': deviceId,
-          'loan_type': _loanTypeValue ?? '',
-          'name': _nameController.text,
-          'date': formattedDate,
-          'address': _addressController.text,
-          'route': _routeValue ?? '',
-          'principal': _principalController.text,
-          'interest': _interestController.text.isNotEmpty ? _interestController.text : '0',
-          'net_paid': _netController.text.isNotEmpty ? _netController.text : '0',
-          'due_start': formattedDueStart,
-          'due_end': formattedDueEnd,
-          'due': _dueAmountController.text.isNotEmpty ? _dueAmountController.text : '0',
-          'mobile': _mobileController.text,
-        },
-      );
-
-      print("Save API Response: ${response.body}");
-
-      final jsonData = json.decode(response.body);
-      
-      if (response.statusCode == 200 && jsonData["error"] == false) {
-        // Show success popup
-        await showDialog(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text("Success"),
-            content: Text("Loan ID created successfully: ${jsonData["loan_id"]}"),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context); // Close dialog
-                  Navigator.pop(context); // Navigate back to previous screen
-                },
-                child: const Text("OK"),
-              ),
-            ],
-          ),
-        );
-        
-      } else {
-        // Show error message
-        _showError(jsonData["message"] ?? 'Failed to save Loan ID');
-      }
-
-    } catch (e) {
-      print("Error saving Loan ID: $e");
-      _showError('Error saving Loan ID: $e');
-    }
+ Future<void> _saveTempId() async {
+  // -------------------- VALIDATION --------------------
+  if (_nameController.text.isEmpty) {
+    _showError('Please enter Name');
+    return;
   }
+  if (_mobileController.text.isEmpty) {
+    _showError('Please enter Mobile');
+    return;
+  }
+  if (_dateController.text.isEmpty) {
+    _showError('Please select Joining Date');
+    return;
+  }
+  if (_loanTypeValue == null) {
+    _showError('Please select Loan Type');
+    return;
+  }
+  if (_principalController.text.isEmpty) {
+    _showError('Please enter Principal Amount');
+    return;
+  }
+
+  try {
+    // -------------------- SHARED PREFERENCES --------------------
+    final prefs = await SharedPreferences.getInstance();
+
+    final String lt       = prefs.get('lt')?.toString() ?? '145';
+    final String ln       = prefs.get('ln')?.toString() ?? '145';
+    final String deviceId = prefs.get('device_id')?.toString() ?? '12345';
+    final String cid      = prefs.get('cid')?.toString() ?? '21472147';
+    final String token    = prefs.get('token')?.toString() ?? '';
+    final String uid      = prefs.get('uid')?.toString() ?? '';
+
+    // -------------------- DATE FORMATTING --------------------
+    String formatDate(String value) {
+      if (value.isEmpty) return '';
+      try {
+        final date = DateFormat("dd/MM/yyyy").parse(value);
+        return DateFormat("yyyy-MM-dd").format(date);
+      } catch (_) {
+        return value;
+      }
+    }
+
+    final String formattedDate     = formatDate(_dateController.text);
+    final String formattedDueStart = formatDate(_dueStartController.text);
+    final String formattedDueEnd   = formatDate(_dueEndController.text);
+
+    // -------------------- API CALL --------------------
+    final response = await http.post(
+      Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Authorization': 'Bearer $token',
+      },
+      body: {
+        'type': '122',
+        'cid': cid,
+        'ln': ln,
+        'lt': lt,
+        'device_id': deviceId,
+        'loan_type': _loanTypeValue?.toString() ?? '',
+        'name': _nameController.text.trim(),
+        'date': formattedDate,
+        'address': _addressController.text.trim(),
+        'route': _routeValue?.toString() ?? '',
+        'principal': _principalController.text.trim(),
+        'interest': _interestController.text.isNotEmpty
+            ? _interestController.text.trim()
+            : '0',
+        'net_paid': _netController.text.isNotEmpty
+            ? _netController.text.trim()
+            : '0',
+        'due_start': formattedDueStart,
+        'due_end': formattedDueEnd,
+        'due': _dueAmountController.text.isNotEmpty
+            ? _dueAmountController.text.trim()
+            : '0',
+        'mobile': _mobileController.text.trim(),
+        'uid': uid,
+      },
+    );
+
+    debugPrint("Save API Response: ${response.body}");
+
+    // -------------------- RESPONSE HANDLING --------------------
+    final Map<String, dynamic> jsonData = json.decode(response.body);
+
+    final bool isSuccess =
+        response.statusCode == 200 && jsonData['error'] == false;
+
+    if (isSuccess) {
+      final String loanId = jsonData['loan_id']?.toString() ?? '';
+
+      await showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: const Text('Success'),
+          content: Text('Loan ID created successfully: $loanId'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context); // close dialog
+                Navigator.pop(context); // go back
+              },
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    } else {
+      _showError(
+        jsonData['message']?.toString() ?? 'Failed to save Loan ID',
+      );
+    }
+  } catch (e, stackTrace) {
+    debugPrint('Save Loan Error: $e');
+    debugPrintStack(stackTrace: stackTrace);
+    _showError('Something went wrong. Please try again.');
+  }
+}
+
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -416,7 +421,7 @@ class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          "Create Temp ID / Loan ID",
+          "Create Loan ID",
           style: GoogleFonts.nunito(
             color: const Color(0xff1A237E),
             fontSize: width * 0.050,

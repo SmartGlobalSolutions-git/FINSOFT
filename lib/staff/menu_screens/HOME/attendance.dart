@@ -39,7 +39,7 @@ class Attendance extends StatefulWidget {
 
 class _AttendanceState extends State<Attendance> {
   final Color primaryColor = const Color(0xFF1A237E);
-  final Color orangeColor = const Color(0xFFF8981D);
+  final Color orangeColor = const Color(0xFF704398);
   bool isCheckIn = true;
   TextEditingController kmController = TextEditingController(text: "0000");
   TextEditingController dateController = TextEditingController();
@@ -91,7 +91,7 @@ class _AttendanceState extends State<Attendance> {
     print('CID: ${widget.cid}');
     print('Name: ${widget.name}');
     print('Mobile: ${widget.mobile}');
-    
+
     _loadUserData();
     _loadAttendanceStatus();
     _loadAttendanceRecords();
@@ -285,30 +285,40 @@ class _AttendanceState extends State<Attendance> {
   Future<void> _loadUserData() async {
     final prefs = await SharedPreferences.getInstance();
     final userDataString = prefs.getString('user_data');
-    
+
     if (userDataString != null) {
       try {
         final userDataMap = json.decode(userDataString);
         print('📱 Loaded user data from storage: $userDataMap');
-        
+
         // Store the full user data map for Dashboard
         final fullUserData = userDataMap;
-        
+
         setState(() {
           _userData = {
-            'uid': widget.uid.isNotEmpty ? widget.uid : (fullUserData['uid']?.toString() ?? '128'),
-            'cid': widget.cid.isNotEmpty ? widget.cid : (fullUserData['cid']?.toString() ?? '21472147'),
+            'uid': widget.uid.isNotEmpty
+                ? widget.uid
+                : (fullUserData['uid']?.toString() ?? '128'),
+            'cid': widget.cid.isNotEmpty
+                ? widget.cid
+                : (fullUserData['cid']?.toString() ?? '21472147'),
             'ledId': fullUserData['led_id']?.toString() ?? '1009',
             'lt': fullUserData['lt']?.toString() ?? '1244',
             'ln': fullUserData['ln']?.toString() ?? '4525',
             'deviceId': fullUserData['device_id']?.toString() ?? '1992',
-            'token': widget.token.isNotEmpty ? widget.token : (fullUserData['token']?.toString() ?? ''),
-            'name': widget.name.isNotEmpty ? widget.name : (fullUserData['name']?.toString() ?? ''),
-            'mobile': widget.mobile.isNotEmpty ? widget.mobile : (fullUserData['mobile']?.toString() ?? ''),
+            'token': widget.token.isNotEmpty
+                ? widget.token
+                : (fullUserData['token']?.toString() ?? ''),
+            'name': widget.name.isNotEmpty
+                ? widget.name
+                : (fullUserData['name']?.toString() ?? ''),
+            'mobile': widget.mobile.isNotEmpty
+                ? widget.mobile
+                : (fullUserData['mobile']?.toString() ?? ''),
             'fullData': fullUserData, // Store entire object for Dashboard
           };
         });
-        
+
         print('✅ Final _userData: $_userData');
       } catch (e) {
         print('❌ Error parsing user data: $e');
@@ -968,7 +978,6 @@ class _AttendanceState extends State<Attendance> {
 
           // Show success popup based on API response
           _showCheckInSuccessPopup(response.message ?? 'Check-in successful');
-
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -1117,7 +1126,6 @@ class _AttendanceState extends State<Attendance> {
 
           // Show checkout success popup
           _showCheckOutSuccessPopup(totalWorkTime, totalBreakTime, totalKm);
-
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -1142,9 +1150,10 @@ class _AttendanceState extends State<Attendance> {
 
   // Show check-in success popup based on API response
   void _showCheckInSuccessPopup(String message) {
-    final bool needsApproval = message.toLowerCase().contains('approval') || 
-                               message.toLowerCase().contains('pending') ||
-                               message.toLowerCase().contains('waiting');
+    final bool needsApproval =
+        message.toLowerCase().contains('approval') ||
+        message.toLowerCase().contains('pending') ||
+        message.toLowerCase().contains('waiting');
 
     showDialog(
       context: context,
@@ -1169,9 +1178,9 @@ class _AttendanceState extends State<Attendance> {
               ),
               SizedBox(height: 16),
               Text(
-                needsApproval 
-                  ? 'Your attendance has been submitted successfully and is pending admin approval.'
-                  : 'Your check-in was successful!',
+                needsApproval
+                    ? 'Your attendance has been submitted successfully and is pending admin approval.'
+                    : 'Your check-in was successful!',
                 style: GoogleFonts.nunito(fontSize: 16),
                 textAlign: TextAlign.center,
               ),
@@ -1192,10 +1201,10 @@ class _AttendanceState extends State<Attendance> {
             ElevatedButton(
               onPressed: () {
                 Navigator.of(context).pop();
-                
+
                 // Extract the full user data for Dashboard
                 final fullUserData = _userData['fullData'] ?? {};
-                
+
                 // Navigate back to Dashboard with proper parameters
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(
@@ -1203,7 +1212,9 @@ class _AttendanceState extends State<Attendance> {
                       token: _userData['token'] ?? widget.token,
                       name: _userData['name'] ?? widget.name,
                       uid: _userData['uid'] ?? widget.uid,
-                      userData: fullUserData is Map ? fullUserData : {'uid': widget.uid, 'cid': widget.cid},
+                      userData: fullUserData is Map
+                          ? fullUserData
+                          : {'uid': widget.uid, 'cid': widget.cid},
                       mobile: _userData['mobile'] ?? widget.mobile,
                       cid: _userData['cid'] ?? widget.cid,
                     ),
@@ -1213,7 +1224,10 @@ class _AttendanceState extends State<Attendance> {
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: primaryColor,
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
               ),
               child: Text(
                 'OK',
@@ -1230,7 +1244,11 @@ class _AttendanceState extends State<Attendance> {
   }
 
   // Show checkout success popup
-  void _showCheckOutSuccessPopup(Duration totalWorkTime, Duration totalBreakTime, String totalKm) {
+  void _showCheckOutSuccessPopup(
+    Duration totalWorkTime,
+    Duration totalBreakTime,
+    String totalKm,
+  ) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -1255,20 +1273,17 @@ class _AttendanceState extends State<Attendance> {
               'Total Break Time: ${_formatMMSS(totalBreakTime)}',
               style: GoogleFonts.nunito(fontSize: 16),
             ),
-            Text(
-              'Total KM: $totalKm',
-              style: GoogleFonts.nunito(fontSize: 16),
-            ),
+            Text('Total KM: $totalKm', style: GoogleFonts.nunito(fontSize: 16)),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () {
               Navigator.pop(context);
-              
+
               // Extract the full user data for Dashboard
               final fullUserData = _userData['fullData'] ?? {};
-              
+
               // Navigate back to Dashboard with proper parameters
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute(
@@ -1276,7 +1291,9 @@ class _AttendanceState extends State<Attendance> {
                     token: _userData['token'] ?? widget.token,
                     name: _userData['name'] ?? widget.name,
                     uid: _userData['uid'] ?? widget.uid,
-                    userData: fullUserData is Map ? fullUserData : {'uid': widget.uid, 'cid': widget.cid},
+                    userData: fullUserData is Map
+                        ? fullUserData
+                        : {'uid': widget.uid, 'cid': widget.cid},
                     mobile: _userData['mobile'] ?? widget.mobile,
                     cid: _userData['cid'] ?? widget.cid,
                   ),
@@ -1286,10 +1303,7 @@ class _AttendanceState extends State<Attendance> {
             },
             child: Text(
               'OK',
-              style: GoogleFonts.nunito(
-                fontSize: 16,
-                color: primaryColor,
-              ),
+              style: GoogleFonts.nunito(fontSize: 16, color: primaryColor),
             ),
           ),
         ],
@@ -1305,20 +1319,22 @@ class _AttendanceState extends State<Attendance> {
           icon: const Icon(Icons.arrow_back, color: Color(0xff1A237E)),
           onPressed: () {
             // Navigate back to Dashboard with proper parameters
-            final fullUserData = _userData['fullData'] ?? {};
-            Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(
-                builder: (context) => Dashboard(
-                  token: _userData['token'] ?? widget.token,
-                  name: _userData['name'] ?? widget.name,
-                  uid: _userData['uid'] ?? widget.uid,
-                  userData: fullUserData is Map ? fullUserData : {'uid': widget.uid, 'cid': widget.cid},
-                  mobile: _userData['mobile'] ?? widget.mobile,
-                  cid: _userData['cid'] ?? widget.cid,
-                ),
-              ),
-              (route) => false,
-            );
+            // final fullUserData = _userData['fullData'] ?? {};
+            // Navigator.of(context).pushAndRemoveUntil(
+            //   MaterialPageRoute(
+            //     builder: (context) => Dashboard(
+            //       token: _userData['token'] ?? widget.token,
+            //       name: _userData['name'] ?? widget.name,
+            //       uid: _userData['uid'] ?? widget.uid,
+            //       userData: fullUserData is Map ? fullUserData : {'uid': widget.uid, 'cid': widget.cid},
+            //       mobile: _userData['mobile'] ?? widget.mobile,
+            //       cid: _userData['cid'] ?? widget.cid,
+            //     ),
+            //   ),
+            //   (route) => false,
+            // );
+
+            Navigator.pop(context);
           },
         ),
         title: Text(
@@ -1380,10 +1396,20 @@ class _AttendanceState extends State<Attendance> {
                       }
                     },
                     child: Container(
-                      padding: EdgeInsets.symmetric(vertical: 12),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       decoration: BoxDecoration(
-                        color: isCheckIn ? primaryColor : Colors.white,
-                        borderRadius: BorderRadius.only(
+                        gradient: isCheckIn
+                            ? LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  const Color(0xFFBC5EBE),
+                                  const Color(0xFF6E4297),
+                                ],
+                              )
+                            : null,
+                        color: isCheckIn ? null : Colors.white,
+                        borderRadius: const BorderRadius.only(
                           topLeft: Radius.circular(8),
                           bottomLeft: Radius.circular(8),
                         ),
@@ -1412,10 +1438,20 @@ class _AttendanceState extends State<Attendance> {
                       }
                     },
                     child: Container(
-                      padding: EdgeInsets.symmetric(vertical: 12),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       decoration: BoxDecoration(
-                        color: !isCheckIn ? primaryColor : Colors.white,
-                        borderRadius: BorderRadius.only(
+                        gradient: !isCheckIn
+                            ? LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  const Color(0xFFBC5EBE),
+                                  const Color(0xFF6E4297),
+                                ],
+                              )
+                            : null,
+                        color: !isCheckIn ? null : Colors.white,
+                        borderRadius: const BorderRadius.only(
                           topRight: Radius.circular(8),
                           bottomRight: Radius.circular(8),
                         ),
@@ -1846,6 +1882,6 @@ class _AttendanceState extends State<Attendance> {
           ],
         ),
       ),
-    ); 
+    );
   }
 }

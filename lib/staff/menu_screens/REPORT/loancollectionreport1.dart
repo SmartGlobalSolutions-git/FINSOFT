@@ -209,13 +209,13 @@ class _LoanCollectionReportState extends State<LoanCollectionReport> {
       _noRecordFound = false;
     });
 
-    final Uri url = Uri.parse('https://chitsoft.in/wapp/api/chit_api/');
+    final Uri url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
     final Map<String, String> body = {
       "cid": _cid,
       "lt": _lt,
       "ln": _ln,
       "device_id": _deviceId,
-      "type": "88", // Loan Collection
+      "type": "128", // Loan Collection
       "uid": _uid,
       "date": DateFormat('yyyy-MM-dd').format(_selectedDate),
     };
