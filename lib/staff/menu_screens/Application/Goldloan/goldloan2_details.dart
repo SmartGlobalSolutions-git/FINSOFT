@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:microfinsoft_flutter/staff/menu_screens/Application/Goldloan/goldloan3_disburesment_details.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import 'package:microfinsoft_flutter/staff/menu_screens/Verification/loan_application.dart';
 
 class GoldLoanDetailsScreen extends StatefulWidget {
   final String? leadId;
@@ -9,12 +11,12 @@ class GoldLoanDetailsScreen extends StatefulWidget {
   final String? deviceId;
   final String? ln;
   final String? lt;
-  
-  // Data from previous screen
+
   final String goldTypeId;
   final String goldTypeName;
   final String noOfItems;
   final String grossWeight;
+  final String stoneWeight;
   final String netWeight;
   final String purityId;
   final String purityName;
@@ -33,10 +35,12 @@ class GoldLoanDetailsScreen extends StatefulWidget {
     required this.goldTypeName,
     required this.noOfItems,
     required this.grossWeight,
+
     required this.netWeight,
     required this.purityId,
     required this.purityName,
-    required this.hallmark,
+    required this.hallmark, 
+    required this.stoneWeight,
   });
 
   @override
@@ -46,7 +50,6 @@ class GoldLoanDetailsScreen extends StatefulWidget {
 class _GoldLoanDetailsScreenState extends State<GoldLoanDetailsScreen> {
   String interestType = "Monthly";
 
-  // Controllers for text fields
   final TextEditingController marketValueController = TextEditingController();
   final TextEditingController eligibleLoanController = TextEditingController();
   final TextEditingController requestedLoanController = TextEditingController();
@@ -54,52 +57,111 @@ class _GoldLoanDetailsScreenState extends State<GoldLoanDetailsScreen> {
   final TextEditingController interestRateController = TextEditingController();
   final TextEditingController processingFeeController = TextEditingController();
 
-  void navigateToNextScreen() {
-    // Validate required fields
+  // ---------------- API SUBMIT ----------------
+  Future<void> submitGoldLoanData() async {
     if (marketValueController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Please enter market value per gram')),
+        const SnackBar(content: Text('Please enter market value')),
       );
       return;
     }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => GoldDisbursementDetailsScreen(
-          leadId: widget.leadId,
-          customerMobile: widget.customerMobile,
-          cid: widget.cid,
-          uid: widget.uid,
-          deviceId: widget.deviceId,
-          ln: widget.ln,
-          lt: widget.lt,
-          goldTypeId: widget.goldTypeId,
-          goldTypeName: widget.goldTypeName,
-          noOfItems: widget.noOfItems,
-          grossWeight: widget.grossWeight,
-          netWeight: widget.netWeight,
-          purityId: widget.purityId,
-          purityName: widget.purityName,
-          hallmark: widget.hallmark,
-          marketValue: marketValueController.text,
-          eligibleLoan: eligibleLoanController.text,
-          requestedLoan: requestedLoanController.text,
-          loanTenure: loanTenureController.text,
-          interestRate: interestRateController.text,
-          interestType: interestType,
-          processingFee: processingFeeController.text,
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const AlertDialog(
+        content: Row(
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(width: 16),
+            Text("Submitting...")
+          ],
         ),
       ),
     );
+
+    try {
+      final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+
+      final response = await http.post(
+        url,
+        body: {
+          'cid': widget.cid!,
+          'type': '155',
+          'ln': widget.ln!,
+          'lt': widget.lt!,
+          'device_id': widget.deviceId!,
+          'uid': widget.uid!,
+          'lead_id': widget.leadId ?? '',
+          'mobile': widget.customerMobile ?? '',
+
+          'gold_type': widget.goldTypeId,
+          'no_of_items': widget.noOfItems,
+          'gross_weight': widget.grossWeight,
+          'stone_weight': widget.stoneWeight,
+
+          'net_weight': widget.netWeight,
+          'gold_purity': widget.purityId,
+          'hallmark': widget.hallmark == "Yes" ? "1" : "0",
+
+          'market_value_per_g': marketValueController.text,
+          'eligible_loan_amt': eligibleLoanController.text,
+          'requested_loan_amt': requestedLoanController.text,
+          'loan_tensure_months': loanTenureController.text,
+          'interest_rate': interestRateController.text,
+          'interest_type': interestType == "Monthly" ? "1" : "2",
+          'processing_fee': processingFeeController.text,
+        },
+      );
+
+      Navigator.pop(context); // close loader
+
+      if (response.statusCode == 200 &&
+          !response.body.trim().startsWith('<')) {
+        final data = json.decode(response.body);
+        print(data);
+
+        if (data['status'] == true || data['error'] == false) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Gold loan submitted successfully'),
+              backgroundColor: Colors.green,
+            ),
+          );
+
+              Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const VerificationScreen(),
+            ),
+          );
+          return;
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(data['error_msg'] ?? 'Submission failed'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      } else {
+        throw Exception("Server error");
+      }
+    } catch (e) {
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
+  // ---------------- UI (UNCHANGED) ----------------
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final size = media.size;
-
-    // ---------- RESPONSIVE HELPERS ----------
+    final size = MediaQuery.of(context).size;
     double w(double v) => size.width * v;
     double h(double v) => size.height * v;
     double sp(double v) => size.width * v;
@@ -107,7 +169,6 @@ class _GoldLoanDetailsScreenState extends State<GoldLoanDetailsScreen> {
     const purple = Color(0xFF7A4AA5);
     const borderColor = Color(0xFFDCCCF2);
 
-    // ---------- LABEL ----------
     Widget label(String text) {
       return Padding(
         padding: EdgeInsets.only(bottom: h(0.006)),
@@ -115,21 +176,18 @@ class _GoldLoanDetailsScreenState extends State<GoldLoanDetailsScreen> {
           text,
           style: TextStyle(
             fontSize: sp(0.034),
+            
             fontWeight: FontWeight.bold,
-            color: Colors.black,
           ),
         ),
       );
     }
 
-    // ---------- TEXTFIELD DECORATION ----------
     InputDecoration inputDecoration() {
       return InputDecoration(
         isDense: true,
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: w(0.04),
-          vertical: h(0.016),
-        ),
+        contentPadding:
+            EdgeInsets.symmetric(horizontal: w(0.04), vertical: h(0.016)),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: borderColor),
@@ -147,12 +205,9 @@ class _GoldLoanDetailsScreenState extends State<GoldLoanDetailsScreen> {
 
     return Scaffold(
       backgroundColor: Colors.white,
-
-      // ---------- APP BAR ----------
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 2.5,
-        shadowColor: Colors.black.withOpacity(0.18),
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: Colors.black, size: w(0.055)),
           onPressed: () => Navigator.pop(context),
@@ -168,23 +223,14 @@ class _GoldLoanDetailsScreenState extends State<GoldLoanDetailsScreen> {
       ),
 
       body: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          w(0.055),
-          h(0.02),
-          w(0.055),
-          h(0.12),
-        ),
+        padding: EdgeInsets.fromLTRB(w(0.055), h(0.02), w(0.055), h(0.12)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-
-            // ---------- HEADER ----------
             Container(
               width: double.infinity,
-              padding: EdgeInsets.symmetric(
-                vertical: h(0.014),
-                horizontal: w(0.04),
-              ),
+              padding:
+                  EdgeInsets.symmetric(vertical: h(0.014), horizontal: w(0.04)),
               decoration: BoxDecoration(
                 color: purple,
                 borderRadius: BorderRadius.circular(8),
@@ -201,7 +247,6 @@ class _GoldLoanDetailsScreenState extends State<GoldLoanDetailsScreen> {
 
             SizedBox(height: h(0.02)),
 
-            // ---------- FIELDS ----------
             label("Market Value Per Gram:"),
             TextField(
               controller: marketValueController,
@@ -226,7 +271,7 @@ class _GoldLoanDetailsScreenState extends State<GoldLoanDetailsScreen> {
             ),
             SizedBox(height: h(0.012)),
 
-            label("Loan Tenure (Months) :"),
+            label("Loan Tenure (Months):"),
             TextField(
               controller: loanTenureController,
               keyboardType: TextInputType.number,
@@ -262,7 +307,6 @@ class _GoldLoanDetailsScreenState extends State<GoldLoanDetailsScreen> {
                 const Text("Quarterly"),
               ],
             ),
-            SizedBox(height: h(0.012)),
 
             label("Processing Fee:"),
             TextField(
@@ -274,7 +318,6 @@ class _GoldLoanDetailsScreenState extends State<GoldLoanDetailsScreen> {
         ),
       ),
 
-      // ---------- SAVE BUTTON ----------
       bottomNavigationBar: Padding(
         padding: EdgeInsets.all(w(0.05)),
         child: SizedBox(
@@ -286,9 +329,9 @@ class _GoldLoanDetailsScreenState extends State<GoldLoanDetailsScreen> {
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
-            onPressed: navigateToNextScreen,
+            onPressed: submitGoldLoanData,
             child: Text(
-              "SAVE & NEXT",
+              "SAVE",
               style: TextStyle(
                 fontSize: sp(0.039),
                 fontWeight: FontWeight.w600,

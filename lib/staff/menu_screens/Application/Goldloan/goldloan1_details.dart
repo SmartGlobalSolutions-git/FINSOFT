@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class GoldDetailsScreen extends StatefulWidget {
   final String? leadId;
   final String? customerMobile;
-  
+
   const GoldDetailsScreen({super.key, this.leadId, this.customerMobile});
 
   @override
@@ -26,11 +26,12 @@ class _GoldDetailsScreenState extends State<GoldDetailsScreen> {
   final TextEditingController noOfItemsController = TextEditingController();
   final TextEditingController grossWeightController = TextEditingController();
   final TextEditingController netWeightController = TextEditingController();
+  final TextEditingController stoneWeightController = TextEditingController();
 
   // Store IDs along with names
   List<Map<String, dynamic>> goldTypes = [];
   List<Map<String, dynamic>> purityList = [];
-  
+
   String? selectedGoldTypeId;
   String? selectedPurityId;
 
@@ -49,38 +50,49 @@ class _GoldDetailsScreenState extends State<GoldDetailsScreen> {
   void initState() {
     super.initState();
     loadSharedPreferences();
+
+    grossWeightController.addListener(calculateNetWeight);
+    stoneWeightController.addListener(calculateNetWeight);
+  }
+
+  void calculateNetWeight() {
+    final gross = double.tryParse(grossWeightController.text) ?? 0;
+    final stone = double.tryParse(stoneWeightController.text) ?? 0;
+
+    final net = gross - stone;
+
+    netWeightController.text = net > 0 ? net.toStringAsFixed(2) : "0";
   }
 
   Future<void> loadSharedPreferences() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
+    try {
+      final prefs = await SharedPreferences.getInstance();
 
-    setState(() {
-      cid = prefs.get('cid')?.toString() ?? '2147219947';
-      ln  = prefs.get('ln')?.toString() ?? '13';
-      lt  = prefs.get('lt')?.toString() ?? '278';
-      deviceId = prefs.get('device_id')?.toString() ?? '9292';
-      uid = prefs.get('uid')?.toString() ?? '690';
-    });
+      setState(() {
+        cid = prefs.get('cid')?.toString() ?? '2147219947';
+        ln = prefs.get('ln')?.toString() ?? '13';
+        lt = prefs.get('lt')?.toString() ?? '278';
+        deviceId = prefs.get('device_id')?.toString() ?? '9292';
+        uid = prefs.get('uid')?.toString() ?? '690';
+      });
 
-    fetchGoldTypes();
-    fetchGoldPurity();
-  } catch (e) {
-    print('Error loading SharedPreferences: $e');
+      fetchGoldTypes();
+      fetchGoldPurity();
+    } catch (e) {
+      print('Error loading SharedPreferences: $e');
 
-    setState(() {
-      cid = '21472147';
-      ln = '13';
-      lt = '278';
-      deviceId = '9292';
-      uid = '690';
-    });
+      setState(() {
+        cid = '21472147';
+        ln = '13';
+        lt = '278';
+        deviceId = '9292';
+        uid = '690';
+      });
 
-    fetchGoldTypes();
-    fetchGoldPurity();
+      fetchGoldTypes();
+      fetchGoldPurity();
+    }
   }
-}
-
 
   Future<void> fetchGoldTypes() async {
     if (cid == null || ln == null || lt == null || deviceId == null) {
@@ -108,7 +120,7 @@ class _GoldDetailsScreenState extends State<GoldDetailsScreen> {
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         print('Gold Types API Response: $data');
-        
+
         if (data['error'] == false) {
           final List<dynamic> list = data['data']['list'];
           final fetchedOptions = list.map<Map<String, dynamic>>((item) {
@@ -125,7 +137,9 @@ class _GoldDetailsScreenState extends State<GoldDetailsScreen> {
           print('Gold Types API returned error: ${data['error_msg']}');
         }
       } else {
-        print('Gold Types API request failed with status: ${response.statusCode}');
+        print(
+          'Gold Types API request failed with status: ${response.statusCode}',
+        );
       }
     } catch (e) {
       print('Error fetching gold types: $e');
@@ -162,7 +176,7 @@ class _GoldDetailsScreenState extends State<GoldDetailsScreen> {
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         print('Gold Purity API Response: $data');
-        
+
         if (data['error'] == false) {
           final List<dynamic> list = data['data']['list'];
           final fetchedOptions = list.map<Map<String, dynamic>>((item) {
@@ -179,7 +193,9 @@ class _GoldDetailsScreenState extends State<GoldDetailsScreen> {
           print('Gold Purity API returned error: ${data['error_msg']}');
         }
       } else {
-        print('Gold Purity API request failed with status: ${response.statusCode}');
+        print(
+          'Gold Purity API request failed with status: ${response.statusCode}',
+        );
       }
     } catch (e) {
       print('Error fetching gold purity: $e');
@@ -193,16 +209,16 @@ class _GoldDetailsScreenState extends State<GoldDetailsScreen> {
   void navigateToNextScreen() {
     // Validate required fields
     if (selectedGoldType == "Select Gold Type" || selectedGoldTypeId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Please select gold type')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Please select gold type')));
       return;
     }
 
     if (selectedPurity == "Gold Purity" || selectedPurityId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Please select gold purity')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Please select gold purity')));
       return;
     }
 
@@ -221,6 +237,7 @@ class _GoldDetailsScreenState extends State<GoldDetailsScreen> {
           goldTypeName: selectedGoldType,
           noOfItems: noOfItemsController.text,
           grossWeight: grossWeightController.text,
+          stoneWeight: stoneWeightController.text,
           netWeight: netWeightController.text,
           purityId: selectedPurityId!,
           purityName: selectedPurity,
@@ -246,10 +263,7 @@ class _GoldDetailsScreenState extends State<GoldDetailsScreen> {
         padding: EdgeInsets.only(bottom: h(0.006)),
         child: Text(
           text,
-          style: TextStyle(
-            fontSize: sp(0.034),
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontSize: sp(0.034), fontWeight: FontWeight.bold),
         ),
       );
     }
@@ -257,8 +271,10 @@ class _GoldDetailsScreenState extends State<GoldDetailsScreen> {
     InputDecoration inputDecoration() {
       return InputDecoration(
         isDense: true,
-        contentPadding:
-            EdgeInsets.symmetric(horizontal: w(0.04), vertical: h(0.016)),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: w(0.04),
+          vertical: h(0.016),
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: borderColor),
@@ -392,16 +408,16 @@ class _GoldDetailsScreenState extends State<GoldDetailsScreen> {
       ),
 
       body: SingleChildScrollView(
-        padding:
-            EdgeInsets.fromLTRB(w(0.055), h(0.02), w(0.055), h(0.12)),
+        padding: EdgeInsets.fromLTRB(w(0.055), h(0.02), w(0.055), h(0.12)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-
             Container(
               width: double.infinity,
-              padding:
-                  EdgeInsets.symmetric(vertical: h(0.014), horizontal: w(0.04)),
+              padding: EdgeInsets.symmetric(
+                vertical: h(0.014),
+                horizontal: w(0.04),
+              ),
               decoration: BoxDecoration(
                 color: purple,
                 borderRadius: BorderRadius.circular(8),
@@ -455,12 +471,25 @@ class _GoldDetailsScreenState extends State<GoldDetailsScreen> {
             ),
             SizedBox(height: h(0.012)),
 
+            label("Stone Weight (Grams):"),
+            TextField(
+              controller: stoneWeightController,
+              keyboardType: TextInputType.number,
+              decoration: inputDecoration(),
+            ),
+            SizedBox(height: h(0.012)),
+
             label("Net Weight (Grams):"),
             TextField(
               controller: netWeightController,
               keyboardType: TextInputType.number,
-              decoration: inputDecoration(),
+              readOnly: true,
+              decoration: inputDecoration().copyWith(
+                fillColor: Colors.grey.shade100,
+                filled: true,
+              ),
             ),
+
             SizedBox(height: h(0.014)),
 
             expandableDropdown(

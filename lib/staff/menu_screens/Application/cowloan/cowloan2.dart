@@ -267,22 +267,22 @@ class _LoanDetailScreenState extends State<LoanDetailScreen> {
             ),
             SizedBox(height: h(0.02)),
 
-            label("Subsidy Applicable"),
-            Row(
-              children: [
-                subsidyRadio("Yes", sp),
-                subsidyRadio("No", sp),
-              ],
-            ),
+            // label("Subsidy Applicable"),
+            // Row(
+            //   children: [
+            //     subsidyRadio("Yes", sp),
+            //     subsidyRadio("No", sp),
+            //   ],
+            // ),
 
-            SizedBox(height: h(0.016)),
+            // SizedBox(height: h(0.016)),
 
-            label("Subsidy Name"),
-            TextField(
-              controller: subsidyNameController,
-              decoration: inputDecoration(),
-            ),
-            SizedBox(height: h(0.016)),
+            // label("Subsidy Name"),
+            // TextField(
+            //   controller: subsidyNameController,
+            //   decoration: inputDecoration(),
+            // ),
+            // SizedBox(height: h(0.016)),
 
             label("Expected EMI Amount (₹)"),
             TextField(

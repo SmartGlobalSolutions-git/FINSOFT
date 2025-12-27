@@ -173,6 +173,7 @@ Future<void> loadSharedPreferences() async {
         'lead_id': widget.leadId ?? '1',
         'Cust_id': widget.customerId ?? '95465',
         'C_name': widget.customerName ?? widget.farmName, // Using farm name as customer name
+        'f_name': widget.farmName,
         'registration': widget.registrationNo,
         'cow_no': widget.numberOfCows,
         'cow_breed': widget.cowBreed,
@@ -469,8 +470,8 @@ Future<void> loadSharedPreferences() async {
             label("Previous Loan details"),
             TextField(
               controller: previousLoanController,
-              decoration: inputDecoration("Enter Contact No"),
-              keyboardType: TextInputType.phone,
+              decoration: inputDecoration(""),
+              //keyboardType: TextInputType.phone,
             ),
             SizedBox(height: h(0.016)),
 

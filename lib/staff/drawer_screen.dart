@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
+import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/Verificationstatus.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/verificationlist.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/Verification/loan_application.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/ENROLLEMENT/create_loanid.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/ENROLLEMENT/enrollmentscreen.dart';
@@ -9,9 +11,9 @@ import 'package:microfinsoft_flutter/staff/menu_screens/HOME/staffdashboard.dart
 import 'package:microfinsoft_flutter/staff/menu_screens/RECEPIT/viewchit.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/RECEPIT/viewloan.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/loancollectionreport1.dart';
-import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/rootaudit.dart';
+//import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/rootaudit.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/customerreport.dart';
-import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/tempidreport1.dart';
+//import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/tempidreport1.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/Verification/new_lead.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/Verification/document_verification.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/Verification/verification.dart';
@@ -33,8 +35,8 @@ import 'menu_screens/OTHERS/printer_setup.dart';
 import 'menu_screens/OTHERS/settings.dart';
 import 'menu_screens/RECEPIT/chitrecepitscreen1.dart';
 import 'menu_screens/RECEPIT/loanrecepitscreen1.dart';
-import 'menu_screens/REPORT/chitcollectionreport1.dart';
-import 'menu_screens/REPORT/expenses.dart';
+// import 'menu_screens/REPORT/chitcollectionreport1.dart';
+import 'menu_screens/Expenses/expenses.dart';
 import 'menu_screens/VIEW&STATEMENT/Loanrepayment.dart';
 import 'menu_screens/VIEW&STATEMENT/ledgerview.dart';
 
@@ -696,6 +698,9 @@ class _DrawerScreenState extends State<DrawerScreen> {
                         menuItems: [
                           menuRow(Icons.show_chart_outlined, 'Loan Collection Report', const LoanCollectionReport(), section: 'REPORTS'),
                           menuRow(Icons.person_search_outlined, 'Customer Report', const SubscriberReportScreen(), section: 'REPORTS'),
+                          menuRow(Icons.verified_user_outlined, 'Loan Verification Report', const Verificationlist(), section: 'REPORTS'),
+                          menuRow(Icons.verified_user, ' Loan Verification Status ', const Verificationstatus(), section: 'REPORTS'),
+                          
                         //  menuRow(Icons.numbers_outlined, 'Temp ID Report', const TempIDReportScreen(), section: 'REPORTS'),
                           // menuRow(Icons.currency_exchange_outlined, 'Expenses Report', ExpenseScreen(), section: 'REPORTS'),
                           // menuRow(Icons.verified_user_outlined, 'Verification Report', VerificationScreen(), section: 'REPORTS'),
