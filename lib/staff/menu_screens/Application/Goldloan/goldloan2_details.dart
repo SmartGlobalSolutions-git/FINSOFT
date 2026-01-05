@@ -111,6 +111,7 @@ class _GoldLoanDetailsScreenState extends State<GoldLoanDetailsScreen> {
           'interest_rate': interestRateController.text,
           'interest_type': interestType == "Monthly" ? "1" : "2",
           'processing_fee': processingFeeController.text,
+          'date': DateTime.now().toIso8601String().split('T').first,
         },
       );
 

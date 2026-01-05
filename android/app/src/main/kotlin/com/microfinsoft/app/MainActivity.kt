@@ -2,7 +2,7 @@ package com.microfinsoft.app
 
 import android.text.Layout
 import android.util.Log
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -13,7 +13,7 @@ import com.zcs.sdk.print.PrnStrFormat
 import com.zcs.sdk.print.PrnTextFont
 import com.zcs.sdk.print.PrnTextStyle
 
-class MainActivity : FlutterActivity() {
+class MainActivity: FlutterFragmentActivity() {
 
     private val CHANNEL = "zcs_printer_channel"
     private val TAG = "ZCS_PRINTER"

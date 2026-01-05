@@ -202,6 +202,7 @@ Future<void> loadSharedPreferences() async {
         'monthly_milk_income': monthlyMilkIncomeController.text,
         'house_monthly_exp': householdMonthlyExpensesController.text,
         'mobile': widget.customerMobile ?? '',
+        'date': DateTime.now().toIso8601String().split('T').first,
       };
 
       print('🔍 Submitting cow loan data: $requestBody');

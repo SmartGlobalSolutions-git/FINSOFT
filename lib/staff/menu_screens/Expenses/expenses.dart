@@ -81,7 +81,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
     try {
       cid = await AuthService.getCid();
       deviceId = await AuthService.getDeviceId();
-      uid = await AuthService.getUid();
+      uid = (await AuthService.getUid()) as int?;
       uName = (await AuthService.getUserData())?['name'] ?? '';
       lt = await AuthService.getLt();
       ln = await AuthService.getLn();

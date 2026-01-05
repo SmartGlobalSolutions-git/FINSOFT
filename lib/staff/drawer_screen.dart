@@ -712,7 +712,7 @@ class _DrawerScreenState extends State<DrawerScreen> {
                       _buildCollapsibleSection(
                         title: 'OTHERS',
                         menuItems: [
-                          menuRow(Icons.settings_outlined, 'Settings', const AppSettingsScreen(), section: 'OTHERS'),
+                        //  menuRow(Icons.settings_outlined, 'Settings', const AppSettingsScreen(), section: 'OTHERS'),
                           menuRow(Icons.print_outlined, 'Printer Setup', PrinterSetupScreen(), section: 'OTHERS'),
                         ],
                       ),

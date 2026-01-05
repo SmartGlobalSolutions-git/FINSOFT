@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:async';
@@ -45,6 +46,7 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
   String? deviceId;
   String? uid;
   String? staffId;
+  String? ledgerId;
 
   // Auto-suggest variables
   List<dynamic> _allCustomers = [];
@@ -88,11 +90,25 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
   String? _panError;
   String? _pincodeError;
 
+  // Gender dropdown value
+  String? _selectedGender;
+
+  // Gender options
+  final List<String> _genderOptions = ['male', 'female', 'others'];
+
   // Validation patterns
-  static final RegExp _mobileRegExp = RegExp(r'^[6-9]\d{9}$'); // Indian mobile: starts with 6-9, 10 digits
-  static final RegExp _aadharRegExp = RegExp(r'^\d{12}$'); // Aadhar: exactly 12 digits
-  static final RegExp _panRegExp = RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]{1}$'); // PAN: ABCDE1234F format
-  static final RegExp _pincodeRegExp = RegExp(r'^\d{6}$'); // Pincode: exactly 6 digits
+  static final RegExp _mobileRegExp = RegExp(
+    r'^[6-9]\d{9}$',
+  ); // Indian mobile: starts with 6-9, 10 digits
+  static final RegExp _aadharRegExp = RegExp(
+    r'^\d{12}$',
+  ); // Aadhar: exactly 12 digits
+  static final RegExp _panRegExp = RegExp(
+    r'^[A-Z]{5}[0-9]{4}[A-Z]{1}$',
+  ); // PAN: ABCDE1234F format
+  static final RegExp _pincodeRegExp = RegExp(
+    r'^\d{6}$',
+  ); // Pincode: exactly 6 digits
 
   @override
   void initState() {
@@ -127,7 +143,10 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
 
   // Validation functions
   void _validateMobile() {
-    final text = mobileController.text.replaceAll(RegExp(r'\s'), ''); // Remove spaces
+    final text = mobileController.text.replaceAll(
+      RegExp(r'\s'),
+      '',
+    ); // Remove spaces
     if (text.isEmpty) {
       setState(() {
         _mobileError = null;
@@ -152,7 +171,10 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
   }
 
   void _validateAadhar() {
-    final text = aadharController.text.replaceAll(RegExp(r'\s|-'), ''); // Remove spaces and hyphens
+    final text = aadharController.text.replaceAll(
+      RegExp(r'\s|-'),
+      '',
+    ); // Remove spaces and hyphens
     if (text.isEmpty) {
       setState(() {
         _aadharError = null;
@@ -211,28 +233,6 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
   }
 
   // Format mobile number as user types
-  void _formatMobile(String value) {
-    final newText = value.replaceAll(RegExp(r'\D'), ''); // Remove non-digits
-    if (newText.length <= 10) {
-      String formatted = '';
-      for (int i = 0; i < newText.length; i++) {
-        if (i == 5) {
-          formatted += ' ${newText[i]}';
-        } else if (i == 2 || i == 7) {
-          formatted += '${newText[i]} ';
-        } else {
-          formatted += newText[i];
-        }
-      }
-      if (mobileController.text != formatted) {
-        mobileController.value = mobileController.value.copyWith(
-          text: formatted,
-          selection: TextSelection.collapsed(offset: formatted.length),
-          composing: TextRange.empty,
-        );
-      }
-    }
-  }
 
   // Format Aadhar number as user types
   void _formatAadhar(String value) {
@@ -284,6 +284,36 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
     }
   }
 
+  // Date picker function for DOB
+  Future<void> _selectDate() async {
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime(1900),
+      lastDate: DateTime.now(),
+      builder: (BuildContext context, Widget? child) {
+        return Theme(
+          data: ThemeData.light().copyWith(
+            primaryColor: const Color(0xFF7A4AA5),
+            colorScheme: const ColorScheme.light(
+              primary: Color(0xFF7A4AA5),
+              onPrimary: Colors.white,
+            ),
+            buttonTheme: const ButtonThemeData(
+              textTheme: ButtonTextTheme.primary,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+    
+    if (picked != null) {
+      final formattedDate = "${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}";
+      dobController.text = formattedDate;
+    }
+  }
+
   Future<void> loadSharedPreferences() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -295,6 +325,7 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
         deviceId = prefs.getString('device_id') ?? '9292';
         uid = prefs.getInt('uid')?.toString() ?? '12'; // Staff ID for API
         staffId = prefs.getInt('uid')?.toString() ?? '7'; // Default staff ID
+        ledgerId = prefs.getInt('led_id')?.toString() ?? '';
 
         // Auto-fill agent name from user data
         dynamic userData = prefs.get("user_data");
@@ -483,7 +514,10 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
 
       // Clean the data before sending (remove formatting characters)
       final cleanMobile = mobileController.text.replaceAll(RegExp(r'\s'), '');
-      final cleanAadhar = aadharController.text.replaceAll(RegExp(r'[\s-]'), '');
+      final cleanAadhar = aadharController.text.replaceAll(
+        RegExp(r'[\s-]'),
+        '',
+      );
       final cleanPan = panController.text.trim().toUpperCase();
       final cleanPincode = pincodeController.text.replaceAll(RegExp(r'\s'), '');
 
@@ -498,7 +532,7 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
           'device_id': deviceId!,
           'uid': uid!, // User ID
           'date': currentDate, // Current date
-          'staff': staffId ?? '7', // Staff ID from preferences
+          'staff': ledgerId ?? '7', // Staff ID from preferences
           'cus_name': nameController.text.trim(),
           'f_husband': fatherHusbandController.text.trim(),
           'mobile': cleanMobile,
@@ -508,13 +542,13 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
           'adhaar_no': cleanAadhar,
           'pincode': cleanPincode,
           'pan_no': cleanPan,
-          'gender': genderController.text.trim().toLowerCase(),
+          'gender': _selectedGender?.toLowerCase() ?? genderController.text.trim().toLowerCase(),
           // Add agent/staff name if available
           'agent': agentController.text.trim(),
           // Send category ID instead of name
           'cate': _selectedCategoryId ?? '',
           // Send state ID instead of name
-          'state_id': _selectedStateId ?? '',
+          'state': _selectedStateId ?? '',
           'remarks': remarksController.text.trim(),
           'v_by': verifiedByController.text.trim(),
         },
@@ -529,12 +563,12 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
           _showSuccessSnackbar(
             data['message'] ?? 'Application saved successfully',
           );
-          
+
           // Pop the screen after successful save
           if (mounted) {
             Navigator.pop(context);
           }
-          
+
           return data;
         } else {
           _showErrorSnackbar(data['message'] ?? 'Failed to save application');
@@ -557,13 +591,13 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
 
   bool _validateAllFields() {
     bool isValid = true;
-    
+
     // Check required fields
     if (nameController.text.isEmpty) {
       _showErrorSnackbar('Please enter name');
       isValid = false;
     }
-    
+
     final mobile = mobileController.text.replaceAll(RegExp(r'\s'), '');
     if (mobile.isEmpty) {
       _showErrorSnackbar('Please enter mobile number');
@@ -572,7 +606,7 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
       _showErrorSnackbar('Please enter valid 10-digit mobile number');
       isValid = false;
     }
-    
+
     final aadhar = aadharController.text.replaceAll(RegExp(r'[\s-]'), '');
     if (aadhar.isEmpty) {
       _showErrorSnackbar('Please enter Aadhar number');
@@ -581,21 +615,21 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
       _showErrorSnackbar('Please enter valid 12-digit Aadhar number');
       isValid = false;
     }
-    
+
     // Validate PAN if entered
     final pan = panController.text.trim().toUpperCase();
     if (pan.isNotEmpty && !_panRegExp.hasMatch(pan)) {
       _showErrorSnackbar('Please enter valid PAN number (ABCDE1234F format)');
       isValid = false;
     }
-    
+
     // Validate pincode if entered
     final pincode = pincodeController.text.replaceAll(RegExp(r'\s'), '');
     if (pincode.isNotEmpty && !_pincodeRegExp.hasMatch(pincode)) {
       _showErrorSnackbar('Please enter valid 6-digit pincode');
       isValid = false;
     }
-    
+
     return isValid;
   }
 
@@ -634,7 +668,21 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
       aadharController.text = customer['adhaar_no']?.toString() ?? '';
       panController.text = customer['pan_no']?.toString() ?? '';
       addressController.text = customer['address']?.toString() ?? '';
-      genderController.text = customer['gender']?.toString() ?? '';
+      
+      // Handle gender from existing data
+      final genderFromData = customer['gender']?.toString().toLowerCase();
+      if (genderFromData != null && genderFromData.isNotEmpty) {
+        // Set gender controller for backward compatibility
+        genderController.text = genderFromData;
+        
+        // Set dropdown value if it matches one of our options
+        if (_genderOptions.contains(genderFromData)) {
+          _selectedGender = genderFromData;
+        } else {
+          _selectedGender = null;
+        }
+      }
+      
       pincodeController.text = customer['pincode']?.toString() ?? '';
 
       // Run validations on auto-filled data
@@ -807,7 +855,7 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
     aadharController.removeListener(_validateAadhar);
     panController.removeListener(_validatePan);
     pincodeController.removeListener(_validatePincode);
-    
+
     // Dispose controllers
     nameController.dispose();
     mobileController.dispose();
@@ -864,7 +912,7 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
 
     // ---------- TEXTFIELD DECORATION ----------
     InputDecoration fieldDecoration({
-      Widget? suffixIcon, 
+      Widget? suffixIcon,
       String? hint,
       String? errorText,
       bool showError = true,
@@ -878,11 +926,15 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
         hintText: hint,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: errorText != null && showError ? errorColor : borderColor),
+          borderSide: BorderSide(
+            color: errorText != null && showError ? errorColor : borderColor,
+          ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: errorText != null && showError ? errorColor : borderColor),
+          borderSide: BorderSide(
+            color: errorText != null && showError ? errorColor : borderColor,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
@@ -892,10 +944,7 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
           ),
         ),
         errorText: showError ? errorText : null,
-        errorStyle: TextStyle(
-          fontSize: sp(0.028),
-          color: errorColor,
-        ),
+        errorStyle: TextStyle(fontSize: sp(0.028), color: errorColor),
         errorMaxLines: 2,
         suffixIcon: suffixIcon,
       );
@@ -916,14 +965,14 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
           fieldLabel(label),
           DropdownButtonFormField<String>(
             value: value,
-            hint: isLoading
-                ? Text("Loading...")
-                : Text(hint ?? "Select"),
+            hint: isLoading ? Text("Loading...") : Text(hint ?? "Select"),
             items: items
-                .map((item) => DropdownMenuItem(
-                      value: item['value']?.toString(),
-                      child: Text(item['name']?.toString() ?? ''),
-                    ))
+                .map(
+                  (item) => DropdownMenuItem(
+                    value: item['value']?.toString(),
+                    child: Text(item['name']?.toString() ?? ''),
+                  ),
+                )
                 .toList(),
             onChanged: onChanged,
             decoration: fieldDecoration(
@@ -1024,23 +1073,24 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
               controller: mobileController,
               focusNode: mobileFocusNode,
               decoration: fieldDecoration(
-                hint: "98765 43210",
+                hint: "Enter 10-digit mobile number",
                 errorText: _mobileError,
               ),
               keyboardType: TextInputType.phone,
               textInputAction: TextInputAction.next,
-              onChanged: _formatMobile,
-              maxLength: 13, // 10 digits + 2 spaces for formatting
+              maxLength: 10,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(10),
+              ],
             ),
+
             if (_mobileError != null)
               Padding(
                 padding: EdgeInsets.only(top: h(0.005), left: w(0.02)),
                 child: Text(
                   _mobileError!,
-                  style: TextStyle(
-                    fontSize: sp(0.028),
-                    color: errorColor,
-                  ),
+                  style: TextStyle(fontSize: sp(0.028), color: errorColor),
                 ),
               ),
             SizedBox(height: h(0.014)),
@@ -1056,19 +1106,46 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
             ),
             SizedBox(height: h(0.014)),
 
+            // Gender dropdown (replacing text field)
             fieldLabel("Gender"),
-            TextField(
-              controller: genderController,
-              focusNode: genderFocusNode,
-              decoration: fieldDecoration(hint: "male/female"),
-              textInputAction: TextInputAction.next,
+            DropdownButtonFormField<String>(
+              value: _selectedGender,
+              hint: Text("Select Gender"),
+              items: _genderOptions
+                  .map(
+                    (gender) => DropdownMenuItem(
+                      value: gender,
+                      child: Text(
+                        gender[0].toUpperCase() + gender.substring(1),
+                      ), // Capitalize first letter
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) {
+                setState(() {
+                  _selectedGender = value;
+                  // Also update the gender controller for backward compatibility
+                  genderController.text = value ?? '';
+                });
+              },
+              decoration: fieldDecoration(),
+              isExpanded: true,
             ),
             SizedBox(height: h(0.014)),
 
+            // Date of Birth with date picker
             fieldLabel("Date of Birth"),
             TextField(
               controller: dobController,
-              decoration: fieldDecoration(hint: "YYYY-MM-DD"),
+              readOnly: true, // Make it read-only to show picker on tap
+              decoration: fieldDecoration(
+                hint: "YYYY-MM-DD",
+                suffixIcon: IconButton(
+                  icon: Icon(Icons.calendar_today, color: purple),
+                  onPressed: _selectDate,
+                ),
+              ),
+              onTap: _selectDate, // Open date picker on tap
               textInputAction: TextInputAction.next,
             ),
             SizedBox(height: h(0.014)),
@@ -1099,10 +1176,7 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
                 padding: EdgeInsets.only(top: h(0.005), left: w(0.02)),
                 child: Text(
                   _aadharError!,
-                  style: TextStyle(
-                    fontSize: sp(0.028),
-                    color: errorColor,
-                  ),
+                  style: TextStyle(fontSize: sp(0.028), color: errorColor),
                 ),
               ),
             SizedBox(height: h(0.014)),
@@ -1140,10 +1214,7 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
                 padding: EdgeInsets.only(top: h(0.005), left: w(0.02)),
                 child: Text(
                   _panError!,
-                  style: TextStyle(
-                    fontSize: sp(0.028),
-                    color: errorColor,
-                  ),
+                  style: TextStyle(fontSize: sp(0.028), color: errorColor),
                 ),
               ),
             SizedBox(height: h(0.014)),
@@ -1172,14 +1243,14 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
             ),
             SizedBox(height: h(0.014)),
 
-            fieldLabel("Verified By"),
-            TextField(
-              controller: verifiedByController,
-              focusNode: verifiedByFocusNode,
-              decoration: fieldDecoration(),
-              textInputAction: TextInputAction.next,
-            ),
-            SizedBox(height: h(0.014)),
+            // fieldLabel("Verified By"),
+            // TextField(
+            //   controller: verifiedByController,
+            //   focusNode: verifiedByFocusNode,
+            //   decoration: fieldDecoration(),
+            //   textInputAction: TextInputAction.next,
+            // ),
+            // SizedBox(height: h(0.014)),
 
             fieldLabel("Residential Address"),
             TextField(
@@ -1208,10 +1279,7 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
                 padding: EdgeInsets.only(top: h(0.005), left: w(0.02)),
                 child: Text(
                   _pincodeError!,
-                  style: TextStyle(
-                    fontSize: sp(0.028),
-                    color: errorColor,
-                  ),
+                  style: TextStyle(fontSize: sp(0.028), color: errorColor),
                 ),
               ),
             SizedBox(height: h(0.014)),

@@ -213,6 +213,8 @@ class _BusinessAdditionalRemarksScreenState
         'insurance_coverage_value': widget.insuranceValid == "Yes" ? "1" : "0",
         'feedback': feedbackController.text,
         'satisfaction_level': satisfaction == "High" ? "1" : satisfaction == "Medium" ? "2" : "3",
+        'date': DateTime.now().toIso8601String().split('T').first,
+      
       };
 
       print('🔍 Submitting business loan data...');

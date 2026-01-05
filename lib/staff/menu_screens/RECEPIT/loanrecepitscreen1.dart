@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:ffi';
-// import 'package:chitsoft_flutter/staff/Dashboard/staffdashboard.dart';
 
 import 'package:microfinsoft_flutter/staff/menu_screens/RECEPIT/loanrecepitscreen2.dart';
 import 'package:flutter/material.dart';
@@ -22,6 +21,7 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
   final TextEditingController _subscriberNameController =
       TextEditingController();
   final TextEditingController _familyNameController = TextEditingController();
+  final TextEditingController _mobileNumberController = TextEditingController();
 
   List<dynamic> _allChitIds = [];
   List<dynamic> _allSubscriberNames = [];
@@ -50,7 +50,7 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
     _loadSharedPreferences().then((_) {
       _fetchAllChitIds();
       _fetchAllSubscriberNames();
-      _fetchAllFamilyNames(); // Added this line
+      _fetchAllFamilyNames();
     });
 
     _chitIdController.addListener(() {
@@ -73,6 +73,13 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
         _activeSearchField = 'family_name';
       });
     });
+
+    _mobileNumberController.addListener(() {
+      _filterCustomers(_mobileNumberController.text, 'mobile');
+      setState(() {
+        _activeSearchField = 'mobile';
+      });
+    });
   }
 
   // Load all values from SharedPreferences
@@ -85,30 +92,27 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
         _cid = (cidValue is int)
             ? cidValue.toString()
             : (cidValue is String)
-            ? cidValue
-            : '21472147';
+                ? cidValue
+                : '21472147';
 
         final ltValue = prefs.get('lt');
-        // Updated default value for lt
         _lt = (ltValue is double)
             ? ltValue.toString()
             : (ltValue is String)
-            ? ltValue
-            : '012';
+                ? ltValue
+                : '012';
 
         final lnValue = prefs.get('ln');
         _ln = (lnValue is double)
             ? lnValue.toString()
             : (lnValue is String)
-            ? lnValue
-            : '123';
+                ? lnValue
+                : '123';
 
         final deviceIdValue = prefs.get('device_id');
-        // Updated default value for device_id
         _deviceId = (deviceIdValue is String) ? deviceIdValue : '7342';
 
         final tokenValue = prefs.get('token');
-        // Updated default value for token
         _token = (tokenValue is String) ? tokenValue : 'srvaco47sr6qrisv';
 
         final nameValue = prefs.get('name');
@@ -118,8 +122,8 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
         _uid = (uidValue is int)
             ? uidValue.toString()
             : (uidValue is String)
-            ? uidValue
-            : '0';
+                ? uidValue
+                : '0';
         final mobileValue = prefs.get('mobile');
         _mobile = (mobileValue is String) ? mobileValue : '';
 
@@ -129,8 +133,7 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
 
       print('Loaded LoanReceipt1 SharedPreferences:');
       print(
-        'cid: $_cid, lt: $_lt, ln: $_ln, device_id: $_deviceId, token: $_token',
-      );
+          'cid: $_cid, lt: $_lt, ln: $_ln, device_id: $_deviceId, token: $_token');
       print('name: $_name, uid: $_uid, mobile: $_mobile, userData: $_userData');
     } catch (e) {
       print('Error loading SharedPreferences: $e');
@@ -142,6 +145,7 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
     _chitIdController.dispose();
     _subscriberNameController.dispose();
     _familyNameController.dispose();
+    _mobileNumberController.dispose();
     super.dispose();
   }
 
@@ -201,17 +205,21 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
         print('Subscriber Names API Response: $data');
 
         if (data['status'] == true && data['data'] != null) {
-          // Convert the response format to match existing structure
           final List<dynamic> subscriberData = data['data'];
-          final List<Map<String, dynamic>> formattedSubscribers = subscriberData
-              .map((item) {
-                return {
-                  'customer_name':
-                      item['name'] ?? '', // Changed to use 'name' field
-                  'id': item['id']?.toString() ?? '', // Keep id if needed
-                };
-              })
-              .toList();
+          final List<Map<String, dynamic>> formattedSubscribers =
+              subscriberData.map((item) {
+            return {
+              'customer_name':
+                  item['name'] ?? '',
+              'id': item['id']?.toString() ?? '',
+            };
+          }).toList();
+
+          formattedSubscribers.sort((a, b) {
+            final nameA = (a['customer_name'] ?? '').toString().toLowerCase();
+            final nameB = (b['customer_name'] ?? '').toString().toLowerCase();
+            return nameA.compareTo(nameB);
+          });
 
           setState(() {
             _allSubscriberNames = formattedSubscribers;
@@ -233,7 +241,7 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
         _allSubscriberNames = [];
       });
     }
-  } // New method to fetch all family names (groups)
+  }
 
   Future<void> _fetchAllFamilyNames() async {
     final Map<String, dynamic> body = {
@@ -263,14 +271,16 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
           ) {
             return {
               'family_name': item['name'] ?? '',
-              'id':
-                  item['id']?.toString() ??
-                  '', // This is CRITICAL for the group_id
-              'group_id':
-                  item['id']?.toString() ??
-                  '', // Add this as well for compatibility
+              'id': item['id']?.toString() ?? '',
+              'group_id': item['id']?.toString() ?? '',
             };
           }).toList();
+
+          formattedGroups.sort((a, b) {
+            final nameA = (a['family_name'] ?? '').toString().toLowerCase();
+            final nameB = (b['family_name'] ?? '').toString().toLowerCase();
+            return nameA.compareTo(nameB);
+          });
 
           setState(() {
             _allFamilyNames = formattedGroups;
@@ -304,13 +314,33 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
           return (customer['loan_id'] ?? '').toString().startsWith(searchTerm);
         }).toList();
       } else if (searchField == 'name') {
-        results = _allSubscriberNames.where((customer) {
-          return (customer['customer_name'] ??
-                  '') // This now contains the 'name' from API
-              .toString()
-              .toLowerCase()
-              .contains(searchTerm.toLowerCase());
+        final lowerSearchTerm = searchTerm.toLowerCase();
+        
+        final startsWithList = _allSubscriberNames.where((customer) {
+          final customerName = (customer['customer_name'] ?? '').toString().toLowerCase();
+          return customerName.startsWith(lowerSearchTerm);
         }).toList();
+        
+        final containsList = _allSubscriberNames.where((customer) {
+          final customerName = (customer['customer_name'] ?? '').toString().toLowerCase();
+          return customerName.contains(lowerSearchTerm) && 
+                 !customerName.startsWith(lowerSearchTerm);
+        }).toList();
+        
+        results = [...startsWithList, ...containsList];
+      } else if (searchField == 'mobile') {
+        // Filter by mobile number from _allChitIds - only show numbers that START WITH search term
+        results = _allChitIds.where((customer) {
+          final mobile = (customer['mobile'] ?? '').toString();
+          return mobile.startsWith(searchTerm);
+        }).toList();
+        
+        // Sort results by mobile number in ascending order
+        results.sort((a, b) {
+          final mobileA = (a['mobile'] ?? '').toString();
+          final mobileB = (b['mobile'] ?? '').toString();
+          return mobileA.compareTo(mobileB);
+        });
       }
     }
     setState(() {
@@ -323,11 +353,20 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
     if (searchTerm.isEmpty) {
       results = [];
     } else {
-      results = _allFamilyNames.where((family) {
-        return (family['family_name'] ?? '').toString().toLowerCase().contains(
-          searchTerm.toLowerCase(),
-        );
+      final lowerSearchTerm = searchTerm.toLowerCase();
+      
+      final startsWithList = _allFamilyNames.where((family) {
+        final familyName = (family['family_name'] ?? '').toString().toLowerCase();
+        return familyName.startsWith(lowerSearchTerm);
       }).toList();
+      
+      final containsList = _allFamilyNames.where((family) {
+        final familyName = (family['family_name'] ?? '').toString().toLowerCase();
+        return familyName.contains(lowerSearchTerm) && 
+               !familyName.startsWith(lowerSearchTerm);
+      }).toList();
+      
+      results = [...startsWithList, ...containsList];
     }
     setState(() {
       _foundCustomers = results;
@@ -335,37 +374,82 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
   }
 
   void _onCustomerSelected(Map<String, dynamic> customer, int index) {
-    // Debug print
     print('Selected Customer Data: $customer');
     print('Search Type: $_activeSearchField');
     print('Available Keys: ${customer.keys.join(', ')}');
 
+    // Prepare data for next screen based on search type
+    Map<String, dynamic> dataForNextScreen = {};
+    String searchTypeForNextScreen = _activeSearchField;
+
     setState(() {
-      if (customer.containsKey('loan_id')) {
+      if (_activeSearchField == 'loan_id') {
+        // Already in correct format for loan_id search
         _chitIdController.text = (customer['loan_id'] ?? '').toString();
         _subscriberNameController.text = '';
         _familyNameController.text = '';
-      } else if (customer.containsKey('customer_name')) {
-        _subscriberNameController.text = (customer['customer_name'] ?? '')
-            .toString();
+        _mobileNumberController.text = '';
+        
+        dataForNextScreen = customer;
+        searchTypeForNextScreen = 'loan_id';
+        
+      } else if (_activeSearchField == 'name') {
+        // For name search, we need to get the corresponding loan data
+        _subscriberNameController.text =
+            (customer['customer_name'] ?? '').toString();
         _chitIdController.text = '';
         _familyNameController.text = '';
-      } else if (customer.containsKey('family_name')) {
+        _mobileNumberController.text = '';
+        
+        // Try to find this customer in _allChitIds to get loan_id
+        final matchingCustomer = _allChitIds.firstWhere(
+          (c) => (c['name'] ?? '').toString() == customer['customer_name'],
+          orElse: () => customer,
+        );
+        
+        dataForNextScreen = matchingCustomer;
+        searchTypeForNextScreen = 'name';
+        
+      } else if (_activeSearchField == 'family_name') {
         _familyNameController.text = (customer['family_name'] ?? '').toString();
         _chitIdController.text = '';
         _subscriberNameController.text = '';
+        _mobileNumberController.text = '';
+        
+        dataForNextScreen = customer;
+        searchTypeForNextScreen = 'family_name';
+        
+      } else if (_activeSearchField == 'mobile') {
+        // For mobile search, we should use loan_id search type
+        _mobileNumberController.text = (customer['mobile'] ?? '').toString();
+        _chitIdController.text = (customer['loan_id'] ?? '').toString();
+        _subscriberNameController.text = '';
+        _familyNameController.text = '';
+        
+        // Convert to loan_id search type for next screen
+        dataForNextScreen = {
+          'loan_id': customer['loan_id'] ?? '',
+          'name': customer['name'] ?? '',
+          'mobile': customer['mobile'] ?? '',
+        };
+        searchTypeForNextScreen = 'loan_id';
       }
+      
       _selectedIndex = index;
       _foundCustomers = [];
     });
+
+    print('Passing to next screen:');
+    print('Data: $dataForNextScreen');
+    print('Search Type: $searchTypeForNextScreen');
 
     // Navigation to Loanrecepitscreen2
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => Loanrecepitscreen2(
-          customerData: customer,
-          searchType: _activeSearchField,
+          customerData: dataForNextScreen,
+          searchType: searchTypeForNextScreen,
         ),
       ),
     );
@@ -397,16 +481,21 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
           final customer = _foundCustomers[index];
           String displayText = '';
 
-          // Determine display text based on active search field
           if (_activeSearchField == 'loan_id') {
             final id = (customer['loan_id'] ?? '').toString();
             final name = (customer['name'] ?? customer['customer_name'] ?? '')
                 .toString();
-            displayText = "$id | $name";
+            final mobile = (customer['mobile'] ?? '').toString();
+            displayText = "$id | $name | $mobile";
           } else if (_activeSearchField == 'name') {
             displayText = (customer['customer_name'] ?? '').toString();
           } else if (_activeSearchField == 'family_name') {
             displayText = (customer['family_name'] ?? '').toString();
+          } else if (_activeSearchField == 'mobile') {
+            final mobile = (customer['mobile'] ?? '').toString();
+            final name = (customer['name'] ?? '').toString();
+            final id = (customer['loan_id'] ?? '').toString();
+            displayText = "$mobile | $name | Loan ID: $id";
           }
 
           return Listener(
@@ -580,6 +669,42 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
               ),
               if (_foundCustomers.isNotEmpty &&
                   _activeSearchField == 'family_name')
+                _buildCustomerList(height: height),
+
+              const SizedBox(height: 10),
+              Center(
+                child: Text(
+                  "(Or)",
+                  style: GoogleFonts.nunito(color: Colors.black54),
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              Text(
+                "Mobile Number",
+                style: GoogleFonts.nunito(
+                  color: const Color(0xff1A237E),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _mobileNumberController,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  hintText: "Enter Mobile Number",
+                  hintStyle: GoogleFonts.nunito(color: Colors.black45),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 10,
+                  ),
+                ),
+              ),
+              if (_foundCustomers.isNotEmpty && _activeSearchField == 'mobile')
                 _buildCustomerList(height: height),
             ],
           ),

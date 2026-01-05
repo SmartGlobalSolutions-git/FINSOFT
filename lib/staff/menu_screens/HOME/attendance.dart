@@ -344,6 +344,23 @@ class _AttendanceState extends State<Attendance> {
       };
     });
   }
+  Future<void> _updateUserDataForDrawer() async {
+  final prefs = await SharedPreferences.getInstance();
+
+  final updatedUserData = {
+    'uid': _userData['uid'],
+    'cid': _userData['cid'],
+    'name': _userData['name'],
+    'mobile': _userData['mobile'],
+    'token': _userData['token'],
+    'lt': _userData['lt'],
+    'ln': _userData['ln'],
+    'device_id': _userData['deviceId'],
+  };
+
+  await prefs.setString('user_data', jsonEncode(updatedUserData));
+}
+
 
   Future<void> _loadAttendanceRecords() async {
     final prefs = await SharedPreferences.getInstance();
@@ -628,56 +645,29 @@ class _AttendanceState extends State<Attendance> {
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
-  Future<void> _pickImage(bool isSelfie) async {
-    try {
-      final cameraStatus = await Permission.camera.request();
-      if (cameraStatus.isDenied) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('camera_permission_required'.tr())),
-        );
-        return;
-      }
-      if (cameraStatus.isPermanentlyDenied) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('camera_permission_permanently_denied'.tr()),
-            action: SnackBarAction(
-              label: 'Open Settings',
-              onPressed: () {
-                openAppSettings();
-              },
-            ),
-          ),
-        );
-        return;
-      }
+ Future<void> _pickImage(bool isSelfie) async {
+  try {
+    final pickedFile = await _picker.pickImage(
+      source: ImageSource.camera,
+      preferredCameraDevice:
+          isSelfie ? CameraDevice.front : CameraDevice.rear,
+      imageQuality: 85,
+    );
 
-      final pickedFile = await _picker.pickImage(
-        source: ImageSource.camera,
-        maxWidth: 1024,
-        maxHeight: 1024,
-      );
-
-      if (pickedFile != null) {
-        setState(() {
-          if (isSelfie) {
-            selfieImage = File(pickedFile.path);
-          } else {
-            vehicleImage = File(pickedFile.path);
-          }
-        });
-      } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('no_photo_selected'.tr())));
-      }
-    } catch (e) {
-      print('Error picking image: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${'error_picking_image'.tr()}: $e')),
-      );
+    if (pickedFile != null) {
+      setState(() {
+        if (isSelfie) {
+          selfieImage = File(pickedFile.path);
+        } else {
+          vehicleImage = File(pickedFile.path);
+        }
+      });
     }
+  } catch (e) {
+    debugPrint('Camera error: $e');
   }
+}
+
 
   Future<bool> _checkConnectivity() async {
     try {
@@ -975,6 +965,8 @@ class _AttendanceState extends State<Attendance> {
 
           // Set approval pending flag when check-in is successful
           await _setApprovalPendingFlag();
+          await _updateUserDataForDrawer();
+
 
           // Show success popup based on API response
           _showCheckInSuccessPopup(response.message ?? 'Check-in successful');
@@ -1123,6 +1115,7 @@ class _AttendanceState extends State<Attendance> {
               ),
             );
           }
+await _updateUserDataForDrawer();
 
           // Show checkout success popup
           _showCheckOutSuccessPopup(totalWorkTime, totalBreakTime, totalKm);

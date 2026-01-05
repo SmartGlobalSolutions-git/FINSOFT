@@ -135,9 +135,27 @@ class AuthService {
     return prefs.getString('ln') ?? '12345';
   }
 
-  static Future<int?> getUid() async {
+  static String? _convertToString(dynamic value) {
+    if (value == null) return null;
+    if (value is String) return value;
+    return value.toString();
+  }
+
+  static Future<String?> getUid() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final value = prefs.get('uid');
+      return _convertToString(value);
+    } catch (e) {
+      print('❌ Error getting uid: $e');
+      return null;
+    }
+  }
+  
+
+  static Future<String?> getLedgerId() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt('uid');
+    return prefs.getString('led_id');
   }
 
   static Future<String?> getCusId() async {
