@@ -937,33 +937,87 @@ class VerificationDetailScreen extends StatefulWidget {
       _VerificationDetailScreenState();
 }
 
+
+// ... [Keep all the previous code up to _VerificationDetailScreenState class] ...
+
 class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
   Map<String, dynamic>? _loanDetails;
   bool _isLoadingLoanDetails = false;
   String? _errorMessage;
+  String _foundCategory = '';
+  String cid = '';
+  String ln = '';
+  String lt = '';
+  String deviceId = '';
+  String uid = '';
+  String staffId = '';
+  String ledgerId = '';
+  String staff = '';
+  final TextEditingController agentController = TextEditingController();
 
   // API Config
   static const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
   static const String verifiedDetailsType = '174';
 
-  // Map string category to numeric key for type 174
-  String _getCategoryKey(String cate) {
-    // Based on your API response where cate is "Enquiry"
-    // We need to map it to the appropriate key for type 174
-    // For now, let's use a default mapping
-    if (cate == 'Cow Loan') return '16001';
-    if (cate == 'Business Loan') return '16002';
-    if (cate == 'Gold Loan') return '16003';
-    // Default for "Enquiry" or other string categories
-    return '16001'; // Default to Cow Loan category
-  }
-
   @override
   void initState() {
     super.initState();
+    loadSharedPreferences();
     // Only fetch loan details if the status is VERIFIED
     if (widget.verification.leadStatus == 'VERIFIED') {
       _fetchLoanDetails();
+    }
+  }
+
+  @override
+  void dispose() {
+    agentController.dispose();
+    super.dispose();
+  }
+
+  Future<void> loadSharedPreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      setState(() {
+        cid = prefs.getString('cid') ?? '21472147';
+        ln = prefs.getString('ln') ?? '13';
+        lt = prefs.getString('lt') ?? '278';
+        deviceId = prefs.getString('device_id') ?? '9292';
+        uid = prefs.getInt('uid')?.toString() ?? '12';
+        staffId = prefs.getInt('uid')?.toString() ?? '7';
+        // Handle ledgerId properly - it might be an integer
+        final ledgerIdValue = prefs.get('led_id');
+        if (ledgerIdValue != null) {
+          ledgerId = ledgerIdValue.toString();
+        }
+
+        // Auto-fill agent name from user data
+        dynamic userData = prefs.get("user_data");
+        if (userData != null) {
+          try {
+            if (userData is String) userData = json.decode(userData);
+            if (userData is Map<String, dynamic>) {
+              agentController.text = userData["name"]?.toString() ?? "";
+            } else if (userData is List && userData.isNotEmpty) {
+              agentController.text = userData.first["name"]?.toString() ?? "";
+            }
+          } catch (_) {}
+        }
+      });
+
+      // Fetch all customers on init
+      _fetchLoanDetails();
+    } catch (e) {
+      print('Error loading SharedPreferences: $e');
+      setState(() {
+        cid = '21472147';
+        ln = '13';
+        lt = '278';
+        deviceId = '9292';
+        uid = '12';
+        staffId = '7';
+      });
     }
   }
 
@@ -973,19 +1027,18 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
     setState(() {
       _isLoadingLoanDetails = true;
       _errorMessage = null;
+      _foundCategory = '';
     });
 
     try {
-      final cid = await AuthService.getCid() ?? '';
-      final lt = await AuthService.getLt() ?? '';
-      final ln = await AuthService.getLn() ?? '';
-      final deviceId = await AuthService.getDeviceId() ?? '';
-      final uid = (await AuthService.getUid())?.toString() ?? '';
-
-      // Use the verification date or current date
-      final verificationDate = widget.verification.date != 'N/A'
-          ? widget.verification.date
-          : DateFormat('yyyy-MM-dd').format(DateTime.now());
+      // Get values from SharedPreferences directly instead of AuthService
+      final prefs = await SharedPreferences.getInstance();
+      
+      final cid = prefs.getString('cid') ?? '21472147';
+      final lt = prefs.getString('lt') ?? '278';
+      final ln = prefs.getString('ln') ?? '13';
+      final deviceId = prefs.getString('device_id') ?? '9292';
+      final uid = prefs.getInt('uid')?.toString() ?? '12';
 
       final Map<String, String> body = {
         'cid': cid,
@@ -994,11 +1047,11 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
         'device_id': deviceId,
         'uid': uid,
         'type': verifiedDetailsType,
-        'date': verificationDate,
+        // No 'staff' parameter as requested
       };
 
       print(
-        '🔍 FETCHING LOAN DETAILS FOR LEAD ${widget.verification.leadId}, CATEGORY: ${widget.verification.cate}',
+        '🔍 FETCHING LOAN DETAILS FOR LEAD ID: ${widget.verification.leadId}',
       );
 
       final response = await http.post(Uri.parse(apiUrl), body: body);
@@ -1009,50 +1062,99 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
 
         if (jsonResponse['error'] == false && jsonResponse['data'] != null) {
           final data = jsonResponse['data'];
-
-          // Find loan details for this specific lead ID
           final leadId = widget.verification.leadId;
-          final category = widget.verification.cate;
-          final categoryKey = _getCategoryKey(category);
 
-          print('🔍 Looking for Lead ID: $leadId in Category: $categoryKey');
+          print('🔍 Looking for Lead ID: $leadId in API response');
 
-          if (data[categoryKey] != null && data[categoryKey] is List) {
-            final List<dynamic> categoryData = data[categoryKey];
-            print(
-              '📊 Found ${categoryData.length} items in category $categoryKey',
-            );
+          // Check each category (16001, 16002, 16003) for the matching lead_id
+          bool found = false;
+          Map<String, dynamic>? foundDetails;
+          String foundCategory = '';
 
-            // Search for the specific lead in the category data
-            for (var item in categoryData) {
-              final itemLeadId = item['lead_id']?.toString();
-              print('🔍 Checking item with lead_id: $itemLeadId');
-
+          // Check Cow Loan (16001)
+          if (!found && data['16001'] != null && data['16001'] is List) {
+            print('📊 Checking Cow Loan category (16001)...');
+            for (var item in data['16001']) {
+              // Handle both string and integer lead_id values
+              dynamic leadIdValue = item['lead_id'];
+              final itemLeadId = leadIdValue?.toString() ?? '';
+              print(
+                '  - Item lead_id: $itemLeadId (type: ${leadIdValue?.runtimeType})',
+              );
               if (itemLeadId == leadId) {
-                print('✅ Found matching loan details for Lead ID: $leadId');
-                setState(() {
-                  _loanDetails = item;
-                });
-                return;
+                found = true;
+                foundDetails = item;
+                foundCategory = '16001';
+                print('✅ Found in Cow Loan category (16001)');
+                break;
               }
             }
+          }
 
-            // If we get here, no matching lead was found
-            print('❌ No matching lead found in category $categoryKey');
-            print('📋 Available lead IDs in this category:');
-            for (var item in categoryData) {
-              print('  - ${item['lead_id']}');
+          // Check Business Loan (16002)
+          if (!found && data['16002'] != null && data['16002'] is List) {
+            print('📊 Checking Business Loan category (16002)...');
+            for (var item in data['16002']) {
+              dynamic leadIdValue = item['lead_id'];
+              final itemLeadId = leadIdValue?.toString() ?? '';
+              print(
+                '  - Item lead_id: $itemLeadId (type: ${leadIdValue?.runtimeType})',
+              );
+              if (itemLeadId == leadId) {
+                found = true;
+                foundDetails = item;
+                foundCategory = '16002';
+                print('✅ Found in Business Loan category (16002)');
+                break;
+              }
             }
+          }
 
+          // Check Gold Loan (16003)
+          if (!found && data['16003'] != null && data['16003'] is List) {
+            print('📊 Checking Gold Loan category (16003)...');
+            for (var item in data['16003']) {
+              dynamic leadIdValue = item['lead_id'];
+              final itemLeadId = leadIdValue?.toString() ?? '';
+              print(
+                '  - Item lead_id: $itemLeadId (type: ${leadIdValue?.runtimeType})',
+              );
+              if (itemLeadId == leadId) {
+                found = true;
+                foundDetails = item;
+                foundCategory = '16003';
+                print('✅ Found in Gold Loan category (16003)');
+                break;
+              }
+            }
+          }
+
+          if (found && foundDetails != null) {
+            print(
+              '✅ Successfully found loan details for Lead ID: $leadId in category: $foundCategory',
+            );
             setState(() {
-              _errorMessage =
-                  'No loan details found for Lead ID: $leadId in category $categoryKey';
+              _loanDetails = foundDetails;
+              _foundCategory = foundCategory;
             });
           } else {
-            print('❌ Category $categoryKey not found or empty in response');
-            print('📋 Available categories in response: ${data.keys}');
+            print('❌ No matching lead found for Lead ID: $leadId');
+            print('📋 Available data structure:');
+            data.forEach((key, value) {
+              print(
+                '  Category $key: ${value is List ? value.length : 'not a list'} items',
+              );
+              if (value is List && value.isNotEmpty) {
+                final firstItem = value.first;
+                dynamic leadIdValue = firstItem['lead_id'];
+                print(
+                  '    First item lead_id: ${leadIdValue} (type: ${leadIdValue?.runtimeType})',
+                );
+              }
+            });
+
             setState(() {
-              _errorMessage = 'No data found for category $categoryKey';
+              _errorMessage = 'No loan details found for Lead ID: $leadId';
             });
           }
         } else {
@@ -1068,8 +1170,9 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
           _errorMessage = 'Server Error: ${response.statusCode}';
         });
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
       print('❌ Error fetching loan details: $e');
+      print('Stack trace: $stackTrace');
       setState(() {
         _errorMessage = 'Failed to fetch loan details. Error: $e';
       });
@@ -1129,6 +1232,39 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
     }
   }
 
+  // Map category codes to display names
+  String _getCategoryDisplayName(String categoryCode) {
+    switch (categoryCode) {
+      case '16001':
+        return 'Cow Loan';
+      case '16002':
+        return 'Business Loan';
+      case '16003':
+        return 'Gold Loan';
+      default:
+        return 'Loan';
+    }
+  }
+
+  // Helper function to format currency values
+  String _formatCurrency(dynamic value) {
+    if (value == null) return '₹0';
+    try {
+      final numVal = value is String ? double.tryParse(value) ?? 0 : value;
+      return '₹${NumberFormat('#,##0').format(numVal)}';
+    } catch (e) {
+      return '₹$value';
+    }
+  }
+
+  // Helper function to check if value is not empty
+  bool _isNotEmpty(dynamic value) {
+    if (value == null) return false;
+    if (value is String) return value.trim().isNotEmpty;
+    if (value is num) return value != 0;
+    return true;
+  }
+
   // Build loan details section based on category
   Widget _buildLoanDetailsSection(double width, double height) {
     if (widget.verification.leadStatus != 'VERIFIED') {
@@ -1178,18 +1314,14 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
     final loanDetails = _loanDetails!;
     List<Widget> loanDetailsWidgets = [];
 
-    // Determine category based on string value
-    final category = widget.verification.cate.toLowerCase();
-
-    if (category.contains('cow') ||
-        category == 'enquiry' ||
-        category == 'lead') {
-      // Cow Loan Details
+    // Determine category based on found category
+    if (_foundCategory == '16001') {
+      // Cow Loan Details - Based on API response
       loanDetailsWidgets.addAll([
         Padding(
           padding: EdgeInsets.only(bottom: 10),
           child: Text(
-            "Loan Details",
+            "Cow Loan Details",
             style: GoogleFonts.nunito(
               fontSize: width * 0.04,
               color: Colors.green[700],
@@ -1197,7 +1329,7 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             ),
           ),
         ),
-        if (loanDetails['name'] != null)
+        if (_isNotEmpty(loanDetails['name']))
           buildDetailRow(
             Icons.person,
             "Applicant Name",
@@ -1205,15 +1337,23 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             width,
             height,
           ),
-        if (loanDetails['f_name'] != null)
+        if (_isNotEmpty(loanDetails['f_name']))
           buildDetailRow(
-            Icons.family_restroom,
-            "Father's Name",
+            Icons.home_max_outlined,
+            "Farm Name",
             loanDetails['f_name'].toString(),
             width,
             height,
           ),
-        if (loanDetails['cow_breed'] != null)
+        if (_isNotEmpty(loanDetails['mobile']))
+          buildDetailRow(
+            Icons.phone,
+            "Mobile Number",
+            loanDetails['mobile'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['cow_breed']))
           buildDetailRow(
             Icons.agriculture,
             "Cow Breed",
@@ -1221,7 +1361,7 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             width,
             height,
           ),
-        if (loanDetails['cow_no'] != null)
+        if (_isNotEmpty(loanDetails['cow_no']))
           buildDetailRow(
             Icons.numbers,
             "Cow Number",
@@ -1229,15 +1369,15 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             width,
             height,
           ),
-        if (loanDetails['annual_inc'] != null)
+        if (_isNotEmpty(loanDetails['annual_inc']))
           buildDetailRow(
             Icons.attach_money,
             "Annual Income",
-            loanDetails['annual_inc'].toString(),
+            _formatCurrency(loanDetails['annual_inc']),
             width,
             height,
           ),
-        if (loanDetails['f_location'] != null)
+        if (_isNotEmpty(loanDetails['f_location']))
           buildDetailRow(
             Icons.location_on,
             "Farm Location",
@@ -1245,31 +1385,79 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             width,
             height,
           ),
-        if (loanDetails['loan_amt_req'] != null)
+        if (_isNotEmpty(loanDetails['exp_farming']))
+          buildDetailRow(
+            Icons.agriculture,
+            "Farming Experience",
+            loanDetails['exp_farming'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['loan_amt_req']))
           buildDetailRow(
             Icons.money,
             "Loan Amount Required",
-            loanDetails['loan_amt_req'].toString(),
+            _formatCurrency(loanDetails['loan_amt_req']),
             width,
             height,
           ),
-        if (loanDetails['loan_tenure'] != null)
+        if (_isNotEmpty(loanDetails['loan_tenure']))
           buildDetailRow(
             Icons.calendar_today,
             "Loan Tenure",
-            loanDetails['loan_tenure'].toString(),
+            "${loanDetails['loan_tenure']} months",
             width,
             height,
           ),
-        if (loanDetails['monthly_milk_income'] != null)
+        if (_isNotEmpty(loanDetails['applicant_contribution']))
+          buildDetailRow(
+            Icons.account_balance_wallet,
+            "Applicant Contribution",
+            _formatCurrency(loanDetails['applicant_contribution']),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['monthly_milk_income']))
           buildDetailRow(
             Icons.monetization_on,
             "Monthly Milk Income",
-            loanDetails['monthly_milk_income'].toString(),
+            _formatCurrency(loanDetails['monthly_milk_income']),
             width,
             height,
           ),
-        if (loanDetails['dtime'] != null)
+        if (_isNotEmpty(loanDetails['mk_cow_count']))
+          buildDetailRow(
+            Icons.agriculture,
+            "Number of Cows",
+            loanDetails['mk_cow_count'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['d_milk_sales']))
+          buildDetailRow(
+            Icons.shopping_cart,
+            "Daily Milk Sales",
+            loanDetails['d_milk_sales'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['water_type']))
+          buildDetailRow(
+            Icons.water_drop,
+            "Water Type",
+            loanDetails['water_type'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['veterinary']))
+          buildDetailRow(
+            Icons.medical_services,
+            "Veterinary Facility",
+            loanDetails['veterinary'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['dtime']))
           buildDetailRow(
             Icons.access_time,
             "Submitted At",
@@ -1278,8 +1466,8 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             height,
           ),
       ]);
-    } else if (category.contains('business')) {
-      // Business Loan Details
+    } else if (_foundCategory == '16002') {
+      // Business Loan Details - Based on API response
       loanDetailsWidgets.addAll([
         Padding(
           padding: EdgeInsets.only(bottom: 10),
@@ -1292,7 +1480,7 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             ),
           ),
         ),
-        if (loanDetails['name'] != null)
+        if (_isNotEmpty(loanDetails['name']))
           buildDetailRow(
             Icons.person,
             "Applicant Name",
@@ -1300,7 +1488,7 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             width,
             height,
           ),
-        if (loanDetails['business_name'] != null)
+        if (_isNotEmpty(loanDetails['business_name']))
           buildDetailRow(
             Icons.business,
             "Business Name",
@@ -1308,7 +1496,7 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             width,
             height,
           ),
-        if (loanDetails['business_address'] != null)
+        if (_isNotEmpty(loanDetails['business_address']))
           buildDetailRow(
             Icons.location_on,
             "Business Address",
@@ -1316,7 +1504,23 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             width,
             height,
           ),
-        if (loanDetails['year_of_business'] != null)
+        if (_isNotEmpty(loanDetails['email']))
+          buildDetailRow(
+            Icons.email,
+            "Email",
+            loanDetails['email'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['contact']))
+          buildDetailRow(
+            Icons.phone,
+            "Contact",
+            loanDetails['contact'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['year_of_business']))
           buildDetailRow(
             Icons.calendar_today,
             "Years in Business",
@@ -1324,47 +1528,103 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             width,
             height,
           ),
-        if (loanDetails['loan_amount'] != null)
+        if (_isNotEmpty(loanDetails['loan_amount']))
           buildDetailRow(
             Icons.money,
             "Loan Amount",
-            loanDetails['loan_amount'].toString(),
+            _formatCurrency(loanDetails['loan_amount']),
             width,
             height,
           ),
-        if (loanDetails['sanctioned_amount'] != null)
+        if (_isNotEmpty(loanDetails['sanctioned_amount']))
           buildDetailRow(
             Icons.money,
             "Sanctioned Amount",
-            loanDetails['sanctioned_amount'].toString(),
+            _formatCurrency(loanDetails['sanctioned_amount']),
             width,
             height,
           ),
-        if (loanDetails['interest_rate'] != null)
+        if (_isNotEmpty(loanDetails['interest_rate']))
           buildDetailRow(
             Icons.percent,
             "Interest Rate",
-            loanDetails['interest_rate'].toString(),
+            "${loanDetails['interest_rate']}%",
             width,
             height,
           ),
-        if (loanDetails['monthly_income'] != null)
+        if (_isNotEmpty(loanDetails['emi_amount']))
+          buildDetailRow(
+            Icons.payment,
+            "EMI Amount",
+            _formatCurrency(loanDetails['emi_amount']),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['loan_tenure']))
+          buildDetailRow(
+            Icons.calendar_today,
+            "Loan Tenure",
+            "${loanDetails['loan_tenure']} months",
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['monthly_income']))
           buildDetailRow(
             Icons.attach_money,
             "Monthly Income",
-            loanDetails['monthly_income'].toString(),
+            _formatCurrency(loanDetails['monthly_income']),
             width,
             height,
           ),
-        if (loanDetails['turnover'] != null)
+        if (_isNotEmpty(loanDetails['turnover']))
           buildDetailRow(
             Icons.bar_chart,
             "Turnover",
-            loanDetails['turnover'].toString(),
+            _formatCurrency(loanDetails['turnover']),
             width,
             height,
           ),
-        if (loanDetails['dtime'] != null)
+        if (_isNotEmpty(loanDetails['net_monthly_profit']))
+          buildDetailRow(
+            Icons.trending_up,
+            "Net Monthly Profit",
+            _formatCurrency(loanDetails['net_monthly_profit']),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['number_of_employees']))
+          buildDetailRow(
+            Icons.people,
+            "Number of Employees",
+            loanDetails['number_of_employees'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['guarantor_name']))
+          buildDetailRow(
+            Icons.person_add,
+            "Guarantor Name",
+            loanDetails['guarantor_name'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['asset_value']))
+          buildDetailRow(
+            Icons.home_work,
+            "Asset Value",
+            _formatCurrency(loanDetails['asset_value']),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['purpose_of_loan_usage']))
+          buildDetailRow(
+            Icons.description,
+            "Loan Purpose",
+            loanDetails['purpose_of_loan_usage'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['dtime']))
           buildDetailRow(
             Icons.access_time,
             "Submitted At",
@@ -1373,8 +1633,8 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             height,
           ),
       ]);
-    } else if (category.contains('gold')) {
-      // Gold Loan Details
+    } else if (_foundCategory == '16003') {
+      // Gold Loan Details - Based on API response
       loanDetailsWidgets.addAll([
         Padding(
           padding: EdgeInsets.only(bottom: 10),
@@ -1387,7 +1647,7 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             ),
           ),
         ),
-        if (loanDetails['name'] != null)
+        if (_isNotEmpty(loanDetails['name']))
           buildDetailRow(
             Icons.person,
             "Applicant Name",
@@ -1395,7 +1655,15 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             width,
             height,
           ),
-        if (loanDetails['gold_type'] != null)
+        if (_isNotEmpty(loanDetails['mobile']))
+          buildDetailRow(
+            Icons.phone,
+            "Mobile Number",
+            loanDetails['mobile'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['gold_type']))
           buildDetailRow(
             Icons.diamond,
             "Gold Type",
@@ -1403,63 +1671,111 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
             width,
             height,
           ),
-        if (loanDetails['gross_weight'] != null)
+        if (_isNotEmpty(loanDetails['no_of_items']))
+          buildDetailRow(
+            Icons.format_list_numbered,
+            "Number of Items",
+            loanDetails['no_of_items'].toString(),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['gross_weight']))
           buildDetailRow(
             Icons.scale,
             "Gross Weight",
-            loanDetails['gross_weight'].toString(),
+            "${loanDetails['gross_weight']} grams",
             width,
             height,
           ),
-        if (loanDetails['net_weight'] != null)
+        if (_isNotEmpty(loanDetails['net_weight']))
           buildDetailRow(
             Icons.scale,
             "Net Weight",
-            loanDetails['net_weight'].toString(),
+            "${loanDetails['net_weight']} grams",
             width,
             height,
           ),
-        if (loanDetails['gold_purity'] != null)
+        if (_isNotEmpty(loanDetails['stone_weight']))
+          buildDetailRow(
+            Icons.diamond,
+            "Stone Weight",
+            "${loanDetails['stone_weight']} grams",
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['gold_purity']))
           buildDetailRow(
             Icons.percent,
             "Gold Purity",
-            loanDetails['gold_purity'].toString(),
+            "${loanDetails['gold_purity']}%",
             width,
             height,
           ),
-        if (loanDetails['market_value_per_g'] != null)
+        if (_isNotEmpty(loanDetails['market_value_per_g']))
           buildDetailRow(
             Icons.monetization_on,
             "Market Value/Gram",
-            loanDetails['market_value_per_g'].toString(),
+            _formatCurrency(loanDetails['market_value_per_g']),
             width,
             height,
           ),
-        if (loanDetails['elligible_loan_amt'] != null)
+        if (_isNotEmpty(loanDetails['elligible_loan_amt']))
           buildDetailRow(
             Icons.money,
             "Eligible Loan Amount",
-            loanDetails['elligible_loan_amt'].toString(),
+            _formatCurrency(loanDetails['elligible_loan_amt']),
             width,
             height,
           ),
-        if (loanDetails['requested_loan_amt'] != null)
+        if (_isNotEmpty(loanDetails['requested_loan_amt']))
           buildDetailRow(
             Icons.money,
             "Requested Loan Amount",
-            loanDetails['requested_loan_amt'].toString(),
+            _formatCurrency(loanDetails['requested_loan_amt']),
             width,
             height,
           ),
-        if (loanDetails['interest_rate'] != null)
+        if (_isNotEmpty(loanDetails['loan_tensure_months']))
+          buildDetailRow(
+            Icons.calendar_today,
+            "Loan Tenure",
+            "${loanDetails['loan_tensure_months']} months",
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['interest_rate']))
           buildDetailRow(
             Icons.percent,
             "Interest Rate",
-            loanDetails['interest_rate'].toString(),
+            "${loanDetails['interest_rate']}%",
             width,
             height,
           ),
-        if (loanDetails['dtime'] != null)
+        if (_isNotEmpty(loanDetails['processing_fee']))
+          buildDetailRow(
+            Icons.money,
+            "Processing Fee",
+            _formatCurrency(loanDetails['processing_fee']),
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['interest_type']))
+          buildDetailRow(
+            Icons.compare_arrows,
+            "Interest Type",
+            loanDetails['interest_type'] == '1' ? 'Fixed' : 'Floating',
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['hallmark']))
+          buildDetailRow(
+            Icons.verified,
+            "Hallmark Certified",
+            loanDetails['hallmark'] == 1 ? 'Yes' : 'No',
+            width,
+            height,
+          ),
+        if (_isNotEmpty(loanDetails['dtime']))
           buildDetailRow(
             Icons.access_time,
             "Submitted At",
@@ -1550,11 +1866,12 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          if (widget.verification.leadStatus == 'VERIFIED')
+                          if (widget.verification.leadStatus == 'VERIFIED' &&
+                              _foundCategory.isNotEmpty)
                             Padding(
                               padding: EdgeInsets.only(top: 4),
                               child: Text(
-                                _getLoanTypeString(widget.verification.cate),
+                                _getCategoryDisplayName(_foundCategory),
                                 style: GoogleFonts.nunito(
                                   fontSize: width * 0.035,
                                   color: Colors.grey[600],
@@ -1757,15 +2074,13 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
                       buildDetailRow(
                         Icons.category,
                         "Category",
-                        widget.verification.cate,
+                        _foundCategory.isNotEmpty
+                            ? _getCategoryDisplayName(_foundCategory)
+                            : widget.verification.cate,
                         width,
                         height,
-                      ), // Display string category
+                      ),
 
-                      // buildDetailRow(Icons.verified_user, "Verified By",
-                      //     widget.verification.vBy, width, height),
-                      // buildDetailRow(Icons.access_time, "Date Time",
-                      //     widget.verification.dtime, width, height),
                       SizedBox(height: height * 0.02),
 
                       // Remarks
@@ -1813,12 +2128,10 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
   }
 
   String _getLoanTypeString(String category) {
-    // Return the category string as is
-    return category;
+    return _getCategoryDisplayName(category);
   }
 
   String _getCategoryDisplayString(String category) {
-    // Return the category string as is
-    return category;
+    return _getCategoryDisplayName(category);
   }
 }
