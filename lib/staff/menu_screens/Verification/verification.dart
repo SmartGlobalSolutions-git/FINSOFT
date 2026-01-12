@@ -168,7 +168,7 @@ class _VerificationloanScreenState extends State<VerificationloanScreen> {
   Future<void> _fetchLoanList() async {
     try {
       final resp = await http.post(
-        Uri.parse('https://chitsoft.in/wapp/api/chit_api/'),
+        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
         body: {
           'type': '102',
           'cid': _cid ?? '',

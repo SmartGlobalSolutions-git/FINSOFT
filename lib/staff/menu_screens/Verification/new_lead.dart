@@ -30,6 +30,12 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
   final TextEditingController stateController = TextEditingController();
   final TextEditingController remarksController = TextEditingController();
   final TextEditingController verifiedByController = TextEditingController();
+  final TextEditingController accountNumberController = TextEditingController();
+  final TextEditingController occupationController = TextEditingController();
+  final TextEditingController loanValueController = TextEditingController();
+  final TextEditingController groupnameController = TextEditingController();
+  final TextEditingController areaController = TextEditingController();
+  final TextEditingController bankIdController = TextEditingController();
 
   // Focus nodes
   final FocusNode nameFocusNode = FocusNode();
@@ -551,6 +557,13 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
           'state': _selectedStateId ?? '',
           'remarks': remarksController.text.trim(),
           'v_by': verifiedByController.text.trim(),
+          'account': accountNumberController.text.trim(),
+          'occption': occupationController.text.trim(),
+          'gl_value': loanValueController.text.trim(),
+          'cgroup': groupnameController.text.trim(),
+          'center': areaController.text.trim(),
+          'bank_id_no': bankIdController.text.trim(),
+
         },
       );
 
@@ -1157,6 +1170,12 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
               textInputAction: TextInputAction.next,
             ),
             SizedBox(height: h(0.014)),
+            fieldLabel("Group Name"),
+            TextField(
+              controller: groupnameController,
+              decoration: fieldDecoration(),
+              textInputAction: TextInputAction.next,
+            ),
 
             // Aadhar field with validation
             fieldLabel("Aadhar Card No*"),
@@ -1195,6 +1214,21 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
               },
             ),
             SizedBox(height: h(0.014)),
+            fieldLabel("Bank ID"),
+            TextField(
+              controller: bankIdController,
+              keyboardType: TextInputType.number,
+              decoration: fieldDecoration(),
+              textInputAction: TextInputAction.next,
+            ),
+            SizedBox(height: h(0.014)),
+            fieldLabel("Loan Value"),
+            TextField(
+              controller: loanValueController,
+              decoration: fieldDecoration(),
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.next,
+            ),
 
             // PAN field with validation
             fieldLabel("Pan Card No"),
@@ -1218,6 +1252,22 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
                 ),
               ),
             SizedBox(height: h(0.014)),
+
+            fieldLabel("Account Number"),
+            TextField(
+              controller: accountNumberController,
+              decoration: fieldDecoration(),
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.next,
+            ),
+            SizedBox(height: h(0.014)),
+
+            fieldLabel("occupation"),
+            TextField(
+              controller: occupationController,
+              decoration: fieldDecoration(),
+              textInputAction: TextInputAction.next,
+            ),
 
             // State dropdown from API
             apiDropdownField(
@@ -1251,6 +1301,12 @@ class _ApplicationScreenState extends State<ApplicationScreen> {
             //   textInputAction: TextInputAction.next,
             // ),
             // SizedBox(height: h(0.014)),
+            fieldLabel("Area"),
+            TextField(
+              controller: areaController,
+              decoration: fieldDecoration(),
+              textInputAction: TextInputAction.next,
+            ),
 
             fieldLabel("Residential Address"),
             TextField(
