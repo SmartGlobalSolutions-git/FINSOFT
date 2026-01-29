@@ -43,7 +43,7 @@ String _convertToWords(String amount) {
       "Sixteen",
       "Seventeen",
       "Eighteen",
-      "Nineteen"
+      "Nineteen",
     ];
 
     List<String> tens = [
@@ -56,16 +56,19 @@ String _convertToWords(String amount) {
       "Sixty",
       "Seventy",
       "Eighty",
-      "Ninety"
+      "Ninety",
     ];
 
     String convert(int n) {
       if (n == 0) return "";
       if (n < 20) return units[n];
       if (n < 100) return "${tens[n ~/ 10]} ${units[n % 10]}".trim();
-      if (n < 1000) return "${units[n ~/ 100]} Hundred ${convert(n % 100)}".trim();
-      if (n < 100000) return "${convert(n ~/ 1000)} Thousand ${convert(n % 1000)}".trim();
-      if (n < 10000000) return "${convert(n ~/ 100000)} Lakh ${convert(n % 100000)}".trim();
+      if (n < 1000)
+        return "${units[n ~/ 100]} Hundred ${convert(n % 100)}".trim();
+      if (n < 100000)
+        return "${convert(n ~/ 1000)} Thousand ${convert(n % 1000)}".trim();
+      if (n < 10000000)
+        return "${convert(n ~/ 100000)} Lakh ${convert(n % 100000)}".trim();
       return "${convert(n ~/ 10000000)} Crore ${convert(n % 10000000)}".trim();
     }
 
@@ -112,7 +115,7 @@ class PrinterService {
 
   // --------- bluetooth helpers ----------
   void setMac(String mac) => _mac = mac;
-  
+
   void autoDetectPaperSize(String? name) {
     if (isZcsPrinter) {
       paperSize = PaperSize.mm80;
@@ -190,21 +193,25 @@ class PrinterService {
       // 🔹 Filter leading empty bytes but preserve essential commands
       List<int> filteredBytes = [];
       bool foundNonEmpty = false;
-      
+
       for (int i = 0; i < bytes.length; i++) {
         int byte = bytes[i];
-        if (!foundNonEmpty && (byte == 0 || byte == 10 || byte == 13 || byte == 32)) {
+        if (!foundNonEmpty &&
+            (byte == 0 || byte == 10 || byte == 13 || byte == 32)) {
           continue; // Skip leading empty bytes
         }
         foundNonEmpty = true;
         filteredBytes.add(byte);
       }
-      
+
       // Remove trailing empty bytes but preserve cut command
-      while (filteredBytes.isNotEmpty && 
-             filteredBytes.last != 29 && // GS command
-             filteredBytes.last != 27 && // ESC command  
-             (filteredBytes.last == 0 || filteredBytes.last == 10 || filteredBytes.last == 13 || filteredBytes.last == 32)) {
+      while (filteredBytes.isNotEmpty &&
+          filteredBytes.last != 29 && // GS command
+          filteredBytes.last != 27 && // ESC command
+          (filteredBytes.last == 0 ||
+              filteredBytes.last == 10 ||
+              filteredBytes.last == 13 ||
+              filteredBytes.last == 32)) {
         filteredBytes.removeLast();
       }
 
@@ -217,8 +224,12 @@ class PrinterService {
       if (isZcsPrinter) {
         try {
           // Convert filtered bytes to text for ZCS printer
-          String text = String.fromCharCodes(filteredBytes.where((b) => b >= 32 && b <= 126));
-          debugPrint("📠 Converting bytes to text for ZCS: ${text.length} chars");
+          String text = String.fromCharCodes(
+            filteredBytes.where((b) => b >= 32 && b <= 126),
+          );
+          debugPrint(
+            "📠 Converting bytes to text for ZCS: ${text.length} chars",
+          );
           return await ZcsPrinter.printText(text);
         } catch (e) {
           debugPrint("❌ Error converting bytes to text for ZCS: $e");
@@ -232,10 +243,12 @@ class PrinterService {
         return false;
       }
 
-      debugPrint("📠 Sending ${filteredBytes.length} bytes to Bluetooth printer");
+      debugPrint(
+        "📠 Sending ${filteredBytes.length} bytes to Bluetooth printer",
+      );
       final ok = await PrintBluetoothThermal.writeBytes(filteredBytes);
       debugPrint("📠 Bluetooth writeBytes result: $ok");
-      
+
       await Future.delayed(const Duration(milliseconds: 200));
       await disconnect();
       return ok;
@@ -274,9 +287,9 @@ class PrinterService {
 
   String _clean(dynamic value) {
     if (value == null) return "";
-    
+
     final v = value.toString().trim();
-    
+
     if (v.isEmpty ||
         v == "0" ||
         v == "0.0" ||
@@ -285,11 +298,12 @@ class PrinterService {
         v.toLowerCase() == "n/a" ||
         v.toLowerCase() == "nan" ||
         v.toLowerCase() == "none" ||
-        v.toLowerCase() == "[]" ||  // Handle empty lists
-        v.toLowerCase() == "{}") {  // Handle empty maps
+        v.toLowerCase() == "[]" || // Handle empty lists
+        v.toLowerCase() == "{}") {
+      // Handle empty maps
       return "";
     }
-    
+
     return v;
   }
 
@@ -309,37 +323,37 @@ class PrinterService {
     // Clean both sides
     left = left.trim();
     right = right.trim();
-    
+
     // Calculate available space for the right side
     int availableSpace = maxChars - left.length;
-    
+
     // Ensure minimum spacing
     if (availableSpace < 3) availableSpace = 3;
-    
+
     // If right text is too long, wrap it to avoid splitting words
     if (right.length > availableSpace) {
       // Wrap the right text without splitting words
       String wrappedRight = _wrapText(right, availableSpace);
       List<String> rightLines = wrappedRight.split('\n');
-      
+
       // Return first line with proper alignment
       int spaceCount = maxChars - (left.length + rightLines[0].length);
       if (spaceCount < 1) spaceCount = 1;
-      
+
       String firstLine = "$left${' ' * spaceCount}${rightLines[0]}";
-      
+
       // If there are more lines, handle them separately
       if (rightLines.length > 1) {
         String remainingLines = rightLines.sublist(1).join('\n');
         return "$firstLine\n$remainingLines";
       }
-      
+
       return firstLine;
     }
-    
+
     int spaceCount = maxChars - (left.length + right.length);
     if (spaceCount < 1) spaceCount = 1;
-    
+
     return "$left${' ' * spaceCount}$right";
   }
 
@@ -351,11 +365,11 @@ class PrinterService {
   // ---------- Smart text wrapping ----------
   String _wrapText(String text, int maxLineLength) {
     if (text.length <= maxLineLength) return text;
-    
+
     List<String> words = text.split(' ');
     List<String> lines = [];
     String currentLine = '';
-    
+
     for (String word in words) {
       if ((currentLine + word).length <= maxLineLength) {
         if (currentLine.isEmpty) {
@@ -378,38 +392,48 @@ class PrinterService {
         }
       }
     }
-    
+
     if (currentLine.isNotEmpty) {
       lines.add(currentLine);
     }
-    
+
     return lines.join('\n');
   }
 
   // ---------- Process aligned text that might have multiple lines ----------
-  List<int> _processAlignedText(Generator generator, String left, String right, PaperSize size) {
+  List<int> _processAlignedText(
+    Generator generator,
+    String left,
+    String right,
+    PaperSize size,
+  ) {
     List<int> bytes = [];
     int maxChars = (size == PaperSize.mm58) ? 32 : 48;
-    
+
     String alignedText = _alignBoth(left, right, maxChars: maxChars);
     List<String> lines = alignedText.split('\n');
-    
+
     for (String line in lines) {
       bytes += generator.text(line);
     }
-    
+
     return bytes;
   }
 
   // ---------- Smart text truncation that preserves words ----------
-  String _truncateText(String text, PaperSize size, {int maxLength58 = 20, int maxLength80 = 30}) {
+  String _truncateText(
+    String text,
+    PaperSize size, {
+    int maxLength58 = 20,
+    int maxLength80 = 30,
+  }) {
     int maxLength = (size == PaperSize.mm58) ? maxLength58 : maxLength80;
     if (text.length <= maxLength) return text;
-    
+
     // Find the last space within maxLength to avoid breaking words
     String truncated = text.substring(0, maxLength);
     int lastSpace = truncated.lastIndexOf(' ');
-    
+
     if (lastSpace > 0 && lastSpace > maxLength - 10) {
       // If we found a space and it's not too far from the end, truncate there
       return text.substring(0, lastSpace).trim() + '...';
@@ -422,12 +446,12 @@ class PrinterService {
   // ---------- Better line breaking that preserves words ----------
   List<String> _breakTextIntoLines(String text, int maxLineLength) {
     List<String> lines = [];
-    
+
     if (text.isEmpty) return lines;
-    
+
     List<String> words = text.split(' ');
     String currentLine = '';
-    
+
     for (String word in words) {
       // If adding the next word would exceed the line length
       if ((currentLine + ' ' + word).length > maxLineLength) {
@@ -454,12 +478,12 @@ class PrinterService {
         }
       }
     }
-    
+
     // Add the last line if not empty
     if (currentLine.isNotEmpty) {
       lines.add(currentLine);
     }
-    
+
     return lines;
   }
 
@@ -476,9 +500,12 @@ class PrinterService {
 
     if (name.isNotEmpty) {
       // Wrap company name properly to avoid splitting
-      String wrappedName = _wrapText(name, paperSize == PaperSize.mm58 ? 30 : 46);
+      String wrappedName = _wrapText(
+        name,
+        paperSize == PaperSize.mm58 ? 30 : 46,
+      );
       List<String> nameLines = wrappedName.split('\n');
-      
+
       for (String line in nameLines) {
         bytes += generator.text(
           line,
@@ -494,17 +521,26 @@ class PrinterService {
 
     if (address.isNotEmpty) {
       // Wrap address properly to avoid splitting
-      String wrappedAddress = _wrapText(address, paperSize == PaperSize.mm58 ? 30 : 46);
+      String wrappedAddress = _wrapText(
+        address,
+        paperSize == PaperSize.mm58 ? 30 : 46,
+      );
       List<String> addressLines = wrappedAddress.split('\n');
-      
+
       for (String line in addressLines) {
-        bytes += generator.text(line, styles: PosStyles(align: PosAlign.center));
+        bytes += generator.text(
+          line,
+          styles: PosStyles(align: PosAlign.center),
+        );
       }
       hasHeader = true;
     }
 
     if (phone.isNotEmpty) {
-      bytes += generator.text("Ph: $phone", styles: PosStyles(align: PosAlign.center));
+      bytes += generator.text(
+        "Ph: $phone",
+        styles: PosStyles(align: PosAlign.center),
+      );
       hasHeader = true;
     }
 
@@ -516,18 +552,18 @@ class PrinterService {
   List<String> _buildZcsHeader(Map<String, String> company) {
     final cols = 48; // fixed 48 for ZCS text mode
     final lines = <String>[];
-    
+
     final name = company['name'] ?? '';
     final address = company['address'] ?? '';
     final phone = company['phone'] ?? '';
-    
+
     // Use stored company data if available, otherwise use default
     if (name.isNotEmpty) {
       lines.add(_centerText(name.toUpperCase(), cols));
     } else {
       lines.add(_centerText("LOGANATHAN CHITS PRIVATE LIMITED", cols));
     }
-    
+
     if (address.isNotEmpty) {
       // Split address into lines if it's too long
       final addressLines = _breakTextIntoLines(address, cols);
@@ -538,18 +574,21 @@ class PrinterService {
       lines.add(_centerText("Trichy Main Road, Vaiyampatti", cols));
       lines.add(_centerText("Tiruchirappalli - 621315", cols));
     }
-    
+
     if (phone.isNotEmpty) {
       lines.add(_centerText("Ph: $phone", cols));
     } else {
       lines.add(_centerText("Ph: 8248614329", cols));
     }
-    
+
     return lines;
   }
 
   // ---------- Build universal print bytes ----------
-  List<int> _buildUniversalPrintBytes(Generator generator, List<int> contentBytes) {
+  List<int> _buildUniversalPrintBytes(
+    Generator generator,
+    List<int> contentBytes,
+  ) {
     List<int> bytes = [];
 
     // Reset printer
@@ -560,7 +599,10 @@ class PrinterService {
 
     // 🔹 Remove any trailing blank bytes (avoid double spacing)
     while (bytes.isNotEmpty &&
-        (bytes.last == 0 || bytes.last == 10 || bytes.last == 13 || bytes.last == 32)) {
+        (bytes.last == 0 ||
+            bytes.last == 10 ||
+            bytes.last == 13 ||
+            bytes.last == 32)) {
       bytes.removeLast();
     }
 
@@ -580,16 +622,20 @@ class PrinterService {
     bool forceBluetooth = false,
   }) async {
     try {
-      debugPrint("📠 unifiedPrint called - isZcsPrinter: $isZcsPrinter, forceBluetooth: $forceBluetooth");
-      
+      debugPrint(
+        "📠 unifiedPrint called - isZcsPrinter: $isZcsPrinter, forceBluetooth: $forceBluetooth",
+      );
+
       // If device is ZCS and not forced to Bluetooth: send text only
       if (isZcsPrinter && !forceBluetooth) {
         debugPrint("📠 Using ZCS printer mode");
-        debugPrint("📠 Text to print (${textVersion.length} chars):\n$textVersion");
-        
+        debugPrint(
+          "📠 Text to print (${textVersion.length} chars):\n$textVersion",
+        );
+
         final ok = await ZcsPrinter.printText(textVersion);
         debugPrint("📠 ZCS printText result: $ok");
-        
+
         if (!ok) {
           debugPrint("⚠ ZCS printText returned false");
           // Try Bluetooth fallback if ZCS fails
@@ -602,7 +648,6 @@ class PrinterService {
       // Bluetooth path (only if not ZCS or forced)
       debugPrint("📠 Using Bluetooth printer mode");
       return await safePrint(escBytes);
-      
     } catch (e, st) {
       debugPrint("❌ unifiedPrint error: $e\n$st");
       return false;
@@ -638,7 +683,8 @@ class PrinterService {
       final info = await _getCompany();
       final amountInWords = _convertToWords(total);
 
-      String cleanRemarks = (remarks.trim().isEmpty ||
+      String cleanRemarks =
+          (remarks.trim().isEmpty ||
               remarks.toLowerCase().contains("default payment received") ||
               remarks.toLowerCase().contains("n/a") ||
               remarks.toLowerCase().contains("null"))
@@ -649,12 +695,29 @@ class PrinterService {
       String cleanTicket = _clean(ticketNo);
       String cleanTicketQty = _clean(ticketQty);
 
-      String groupDisplay = cleanExt.isEmpty ? groupName : "$groupName - $cleanExt";
-      
+      String groupDisplay = cleanExt.isEmpty
+          ? groupName
+          : "$groupName - $cleanExt";
+
       // Smart truncation for all printer sizes with word preservation
-      customerName = _truncateText(customerName, paperSize, maxLength58: 16, maxLength80: 22);
-      groupDisplay = _truncateText(groupDisplay, paperSize, maxLength58: 16, maxLength80: 22);
-      cleanRemarks = _truncateText(cleanRemarks, paperSize, maxLength58: 15, maxLength80: 20);
+      customerName = _truncateText(
+        customerName,
+        paperSize,
+        maxLength58: 16,
+        maxLength80: 22,
+      );
+      groupDisplay = _truncateText(
+        groupDisplay,
+        paperSize,
+        maxLength58: 16,
+        maxLength80: 22,
+      );
+      cleanRemarks = _truncateText(
+        cleanRemarks,
+        paperSize,
+        maxLength58: 15,
+        maxLength80: 20,
+      );
 
       // Build ESC/POS content
       contentBytes += _printHeader(generator, info);
@@ -666,48 +729,117 @@ class PrinterService {
 
       contentBytes += generator.text(_alignBothAuto(date, time, paperSize));
       contentBytes += generator.hr();
-      
+
       // Use text processing that prevents word splitting
-      contentBytes += _processAlignedText(generator, "RECEIPT NO :", receiptNo, paperSize);
-      contentBytes += _processAlignedText(generator, "CUST NAME  :", customerName, paperSize);
-      contentBytes += _processAlignedText(generator, "CHIT ID    :", chitId, paperSize);
-      contentBytes += _processAlignedText(generator, "GROUP NAME :", groupDisplay, paperSize);
+      contentBytes += _processAlignedText(
+        generator,
+        "RECEIPT NO :",
+        receiptNo,
+        paperSize,
+      );
+      contentBytes += _processAlignedText(
+        generator,
+        "CUST NAME  :",
+        customerName,
+        paperSize,
+      );
+      contentBytes += _processAlignedText(
+        generator,
+        "CHIT ID    :",
+        chitId,
+        paperSize,
+      );
+      contentBytes += _processAlignedText(
+        generator,
+        "GROUP NAME :",
+        groupDisplay,
+        paperSize,
+      );
 
       if (cleanTicket.isNotEmpty) {
-        contentBytes += _processAlignedText(generator, "TICKET NO  :", cleanTicket, paperSize);
+        contentBytes += _processAlignedText(
+          generator,
+          "TICKET NO  :",
+          cleanTicket,
+          paperSize,
+        );
       }
       if (cleanTicketQty.isNotEmpty) {
-        contentBytes += _processAlignedText(generator, "TICKET QTY :", cleanTicketQty, paperSize);
+        contentBytes += _processAlignedText(
+          generator,
+          "TICKET QTY :",
+          cleanTicketQty,
+          paperSize,
+        );
       }
 
-      contentBytes += _processAlignedText(generator, "PAY MODE   :", payType, paperSize);
-      
+      contentBytes += _processAlignedText(
+        generator,
+        "PAY MODE   :",
+        payType,
+        paperSize,
+      );
+
       // Handle empty previous balance
       String displayPbal = pbalamt.isEmpty || pbalamt == "0" ? "0" : pbalamt;
-      contentBytes += _processAlignedText(generator, "P_BALANCE  :", displayPbal, paperSize);
-      
-      contentBytes += _processAlignedText(generator, "RECEIVED AMOUNT :", "Rs $total", paperSize);
-      
+      contentBytes += _processAlignedText(
+        generator,
+        "P_BALANCE  :",
+        displayPbal,
+        paperSize,
+      );
+
+      contentBytes += _processAlignedText(
+        generator,
+        "RECEIVED AMOUNT :",
+        "Rs $total",
+        paperSize,
+      );
+
       // Break amount in words into multiple lines if needed
-      List<String> amountWordsLines = _breakTextIntoLines(amountInWords, paperSize == PaperSize.mm58 ? 30 : 45);
+      List<String> amountWordsLines = _breakTextIntoLines(
+        amountInWords,
+        paperSize == PaperSize.mm58 ? 30 : 45,
+      );
       for (String line in amountWordsLines) {
-        contentBytes += generator.text(line, styles: PosStyles(align: PosAlign.center));
+        contentBytes += generator.text(
+          line,
+          styles: PosStyles(align: PosAlign.center),
+        );
       }
-      
-      contentBytes += generator.hr();
-      contentBytes += _processAlignedText(generator, "BAL AMT    :", "Rs $balanceAmount", paperSize);
+
+      // contentBytes += generator.hr();
+      // contentBytes += _processAlignedText(
+      //   generator,
+      //   "BAL AMT    :",
+      //   "Rs $balanceAmount",
+      //   paperSize,
+      // );
       contentBytes += generator.hr();
 
       if (cleanRemarks.isNotEmpty) {
-        contentBytes += _processAlignedText(generator, "REMARKS :", cleanRemarks, paperSize);
+        contentBytes += _processAlignedText(
+          generator,
+          "REMARKS :",
+          cleanRemarks,
+          paperSize,
+        );
         contentBytes += generator.hr();
       }
 
-      contentBytes += generator.text("THANK YOU", styles: PosStyles(align: PosAlign.center));
+      contentBytes += generator.text(
+        "THANK YOU",
+        styles: PosStyles(align: PosAlign.center),
+      );
 
-      String agentToPrint = agentName.isNotEmpty ? agentName : info['agent'] ?? "";
+      String agentToPrint = agentName.isNotEmpty
+          ? agentName
+          : info['agent'] ?? "";
       if (agentToPrint.isNotEmpty) {
-        contentBytes += generator.text("AGENT : $agentToPrint", styles: PosStyles(align: PosAlign.center));
+        contentBytes += generator.text(
+          "AGENT : $agentToPrint",
+          styles: PosStyles(align: PosAlign.center),
+        );
       }
 
       // Build ZCS text version (48 columns) - DYNAMIC HEADER
@@ -733,11 +865,7 @@ class PrinterService {
 
       // Use universal print method
       final bytes = _buildUniversalPrintBytes(generator, contentBytes);
-      return await unifiedPrint(
-        textVersion: zcsText,
-        escBytes: bytes,
-      );
-
+      return await unifiedPrint(textVersion: zcsText, escBytes: bytes);
     } catch (e, st) {
       debugPrint("❌ printChitReceipt error: $e\n$st");
       return false;
@@ -770,7 +898,9 @@ class PrinterService {
     // ===== DYNAMIC HEADER FROM COMPANY DATA =====
     lines.addAll(_buildZcsHeader(company));
     lines.add(_lineSep());
-    lines.add(_centerText(isReprint ? "DUPLICATE RECEIPT" : "CHIT RECEIPT", cols));
+    lines.add(
+      _centerText(isReprint ? "DUPLICATE RECEIPT" : "CHIT RECEIPT", cols),
+    );
     lines.add(_lineSep());
 
     // date/time on one line
@@ -782,21 +912,28 @@ class PrinterService {
     lines.add(_alignBoth("CUST NAME  :", customer, maxChars: cols));
     lines.add(_alignBoth("CHIT ID    :", chitId, maxChars: cols));
     lines.add(_alignBoth("GROUP NAME :", groupName, maxChars: cols));
-    if (ticketNo.trim().isNotEmpty) lines.add(_alignBoth("TICKET NO  :", ticketNo, maxChars: cols));
-    if (ticketQty.trim().isNotEmpty) lines.add(_alignBoth("TICKET QTY :", ticketQty, maxChars: cols));
+    if (ticketNo.trim().isNotEmpty)
+      lines.add(_alignBoth("TICKET NO  :", ticketNo, maxChars: cols));
+    if (ticketQty.trim().isNotEmpty)
+      lines.add(_alignBoth("TICKET QTY :", ticketQty, maxChars: cols));
     lines.add(_alignBoth("PAY MODE   :", payMode, maxChars: cols));
-    lines.add(_alignBoth("P_BALANCE  :", pbal.isEmpty ? "0" : pbal, maxChars: cols));
+    lines.add(
+      _alignBoth("P_BALANCE  :", pbal.isEmpty ? "0" : pbal, maxChars: cols),
+    );
     lines.add(_alignBoth("RECEIVED AMOUNT :", "Rs $amount", maxChars: cols));
 
     // amount in words (wrap and center)
-    final awWrapped = _breakTextIntoLines("(${amountWords.toUpperCase()})", cols - 4);
+    final awWrapped = _breakTextIntoLines(
+      "(${amountWords.toUpperCase()})",
+      cols - 4,
+    );
     for (final w in awWrapped) {
       lines.add(_centerText(w.trim(), cols));
     }
 
     lines.add(_lineSep());
-    lines.add(_alignBoth("BAL AMT    :", "Rs $balance", maxChars: cols));
-    lines.add(_lineSep());
+    // lines.add(_alignBoth("BAL AMT    :", "Rs $balance", maxChars: cols));
+    // lines.add(_lineSep());
 
     if (remarks.trim().isNotEmpty) {
       final remarkLines = _breakTextIntoLines("REMARKS : $remarks", cols);
@@ -842,15 +979,35 @@ class PrinterService {
       final amountInWords = _convertToWords(total);
 
       String cleanRemarks =
-          (remarks.trim().isEmpty || remarks.toLowerCase().contains("payment received")) ? "" : remarks.trim();
+          (remarks.trim().isEmpty ||
+              remarks.toLowerCase().contains("payment received"))
+          ? ""
+          : remarks.trim();
 
       String cleanExt = _clean(ticketExt);
-      String groupDisplay = cleanExt.isEmpty ? groupName : "$groupName - $cleanExt";
+      String groupDisplay = cleanExt.isEmpty
+          ? groupName
+          : "$groupName - $cleanExt";
 
       // Smart truncation with word preservation
-      customerName = _truncateText(customerName, paperSize, maxLength58: 16, maxLength80: 22);
-      groupDisplay = _truncateText(groupDisplay, paperSize, maxLength58: 16, maxLength80: 22);
-      cleanRemarks = _truncateText(cleanRemarks, paperSize, maxLength58: 15, maxLength80: 20);
+      customerName = _truncateText(
+        customerName,
+        paperSize,
+        maxLength58: 16,
+        maxLength80: 22,
+      );
+      groupDisplay = _truncateText(
+        groupDisplay,
+        paperSize,
+        maxLength58: 16,
+        maxLength80: 22,
+      );
+      cleanRemarks = _truncateText(
+        cleanRemarks,
+        paperSize,
+        maxLength58: 15,
+        maxLength80: 20,
+      );
 
       // Build ESC/POS content
       contentBytes += _printHeader(generator, info);
@@ -859,36 +1016,88 @@ class PrinterService {
         styles: PosStyles(align: PosAlign.center, bold: true),
       );
       contentBytes += generator.hr();
-      
+
       contentBytes += generator.text(_alignBothAuto(date, time, paperSize));
       contentBytes += generator.hr();
-      contentBytes += _processAlignedText(generator, "RECEIPT NO :", receiptNo, paperSize);
-      contentBytes += _processAlignedText(generator, "CUST NAME  :", customerName, paperSize);
-      contentBytes += _processAlignedText(generator, "LOAN ID    :", loanId, paperSize);
-      contentBytes += _processAlignedText(generator, "GROUP NAME :", groupDisplay, paperSize);
-      contentBytes += _processAlignedText(generator, "PAY MODE   :", payType, paperSize);
-      contentBytes += _processAlignedText(generator, "RECEIVED AMOUNT :", "Rs $total", paperSize);
-      
+      contentBytes += _processAlignedText(
+        generator,
+        "RECEIPT NO :",
+        receiptNo,
+        paperSize,
+      );
+      contentBytes += _processAlignedText(
+        generator,
+        "CUST NAME  :",
+        customerName,
+        paperSize,
+      );
+      contentBytes += _processAlignedText(
+        generator,
+        "LOAN ID    :",
+        loanId,
+        paperSize,
+      );
+      contentBytes += _processAlignedText(
+        generator,
+        "GROUP NAME :",
+        groupDisplay,
+        paperSize,
+      );
+      contentBytes += _processAlignedText(
+        generator,
+        "PAY MODE   :",
+        payType,
+        paperSize,
+      );
+      contentBytes += _processAlignedText(
+        generator,
+        "RECEIVED AMOUNT :",
+        "Rs $total",
+        paperSize,
+      );
+
       // Break amount in words into multiple lines
-      List<String> amountWordsLines = _breakTextIntoLines(amountInWords, paperSize == PaperSize.mm58 ? 30 : 45);
+      List<String> amountWordsLines = _breakTextIntoLines(
+        amountInWords,
+        paperSize == PaperSize.mm58 ? 30 : 45,
+      );
       for (String line in amountWordsLines) {
-        contentBytes += generator.text(line, styles: PosStyles(align: PosAlign.center));
+        contentBytes += generator.text(
+          line,
+          styles: PosStyles(align: PosAlign.center),
+        );
       }
-      
+
       contentBytes += generator.hr();
-      contentBytes += _processAlignedText(generator, "BAL AMT    :", "Rs $balanceAmount", paperSize);
-      contentBytes += generator.hr();
+      // contentBytes += _processAlignedText(
+      //   generator,
+      //   "BAL AMT    :",
+      //   "Rs $balanceAmount",
+      //   paperSize,
+      // );
+      // contentBytes += generator.hr();
 
       if (cleanRemarks.isNotEmpty) {
-        contentBytes += _processAlignedText(generator, "REMARKS :", cleanRemarks, paperSize);
+        contentBytes += _processAlignedText(
+          generator,
+          "REMARKS :",
+          cleanRemarks,
+          paperSize,
+        );
         contentBytes += generator.hr();
       }
 
-      contentBytes += generator.text("THANK YOU", styles: PosStyles(align: PosAlign.center));
-      
+      contentBytes += generator.text(
+        "THANK YOU",
+        styles: PosStyles(align: PosAlign.center),
+      );
+
       String agentToPrint = info['agent'] ?? "";
       if (agentToPrint.isNotEmpty) {
-        contentBytes += generator.text("AGENT : $agentToPrint", styles: PosStyles(align: PosAlign.center));
+        contentBytes += generator.text(
+          "AGENT : $agentToPrint",
+          styles: PosStyles(align: PosAlign.center),
+        );
       }
 
       // Build ZCS text version for loan receipt with DYNAMIC HEADER
@@ -910,11 +1119,7 @@ class PrinterService {
       );
 
       final bytes = _buildUniversalPrintBytes(generator, contentBytes);
-      return await unifiedPrint(
-        textVersion: zcsText,
-        escBytes: bytes,
-      );
-
+      return await unifiedPrint(textVersion: zcsText, escBytes: bytes);
     } catch (e, st) {
       debugPrint("❌ printLoanReceipt error: $e\n$st");
       return false;
@@ -944,7 +1149,9 @@ class PrinterService {
     // ===== DYNAMIC HEADER FROM COMPANY DATA =====
     lines.addAll(_buildZcsHeader(company));
     lines.add(_lineSep());
-    lines.add(_centerText(isReprint ? "DUPLICATE LOAN RECEIPT" : "LOAN RECEIPT", cols));
+    lines.add(
+      _centerText(isReprint ? "DUPLICATE LOAN RECEIPT" : "LOAN RECEIPT", cols),
+    );
     lines.add(_lineSep());
 
     // date/time on one line
@@ -952,22 +1159,27 @@ class PrinterService {
     lines.add('');
 
     // main rows
-    lines.add(_alignBoth("RECEIPT NO :", receiptNo, maxChars: cols));
-    lines.add(_alignBoth("CUST NAME  :", customer, maxChars: cols));
-    lines.add(_alignBoth("LOAN ID    :", loanId, maxChars: cols));
-    lines.add(_alignBoth("GROUP NAME :", groupName, maxChars: cols));
-    lines.add(_alignBoth("PAY MODE   :", payMode, maxChars: cols));
-    lines.add(_alignBoth("RECEIVED AMOUNT :", "Rs $amount", maxChars: cols));
+    lines.add(kv("RECEIPT NO", receiptNo));
+    lines.add(kv("CUST NAME", customer));
+    lines.add(kv("LOAN ID", loanId));
+    lines.add(kv("GROUP NAME", groupName));
+    lines.add(kv("PAY MODE", payMode));
+    lines.add(_lineSep());
+    lines.add(kv("RECEIVED AMOUNT", "Rs $amount"));
+  //  lines.add(kv("BAL AMT", "Rs $balance"));
 
     // amount in words (wrap and center)
-    final awWrapped = _breakTextIntoLines("(${amountWords.toUpperCase()})", cols - 4);
+    final awWrapped = _breakTextIntoLines(
+      "(${amountWords.toUpperCase()})",
+      cols - 4,
+    );
     for (final w in awWrapped) {
       lines.add(_centerText(w.trim(), cols));
     }
 
     lines.add(_lineSep());
-    lines.add(_alignBoth("BAL AMT    :", "Rs $balance", maxChars: cols));
-    lines.add(_lineSep());
+    // lines.add(_alignBoth("BAL AMT    :", "Rs $balance", maxChars: cols));
+    // lines.add(_lineSep());
 
     if (remarks.trim().isNotEmpty) {
       final remarkLines = _breakTextIntoLines("REMARKS : $remarks", cols);
@@ -986,7 +1198,12 @@ class PrinterService {
     lines.add('');
     return lines.join('\n') + '\n';
   }
-  
+
+  String kv(String key, String value) {
+    const leftWidth = 18; // fixed
+    return key.padRight(leftWidth) + ": " + value;
+  }
+
   // ------------------ 🔹 Combined Collection Report - UNIVERSAL -------------------
   Future<bool> printCombinedCollectionReport({
     required String reportType,
@@ -1013,57 +1230,81 @@ class PrinterService {
 
       // Build ESC/POS content
       contentBytes += _printHeader(generator, companyInfo);
-      
+
       contentBytes += generator.text(
         "$reportType Report",
         styles: PosStyles(align: PosAlign.center, bold: true),
       );
-      
+
       contentBytes += generator.text(
         "Date: $currentDate  Time: $currentTime",
         styles: PosStyles(align: PosAlign.center),
       );
-      
+
       contentBytes += generator.hr();
 
       // Table header
       if (paperSize == PaperSize.mm58) {
         contentBytes += generator.text("RCPT  NAME            AMOUNT");
       } else {
-        contentBytes += generator.text("RECEIPT     NAME                   AMOUNT");
+        contentBytes += generator.text(
+          "RECEIPT     NAME                   AMOUNT",
+        );
       }
       contentBytes += generator.hr();
 
       // Collection data rows
       for (var item in collectionData) {
-        String receipt = item["receipt"]?.toString() ?? item["receipt_no"]?.toString() ?? "";
-        String name = item["name"]?.toString() ?? 
-                     item["customer_name"]?.toString() ?? 
-                     item["id"]?.toString() ?? "";
-        String amount = item["amount"]?.toString() ?? item["total"]?.toString() ?? "0";
-        
+        String receipt =
+            item["receipt"]?.toString() ?? item["receipt_no"]?.toString() ?? "";
+        String name =
+            item["name"]?.toString() ??
+            item["customer_name"]?.toString() ??
+            item["id"]?.toString() ??
+            "";
+        String amount =
+            item["amount"]?.toString() ?? item["total"]?.toString() ?? "0";
+
         String line;
         if (paperSize == PaperSize.mm58) {
           // 58mm format
-          receipt = receipt.length > 5 ? receipt.substring(0, 5) : receipt.padRight(5);
+          receipt = receipt.length > 5
+              ? receipt.substring(0, 5)
+              : receipt.padRight(5);
           name = name.length > 15 ? name.substring(0, 15) : name.padRight(15);
-          amount = amount.length > 8 ? amount.substring(0, 8) : amount.padLeft(8);
+          amount = amount.length > 8
+              ? amount.substring(0, 8)
+              : amount.padLeft(8);
           line = "$receipt $name $amount";
         } else {
           // 80mm format
-          receipt = receipt.length > 8 ? receipt.substring(0, 8) : receipt.padRight(8);
+          receipt = receipt.length > 8
+              ? receipt.substring(0, 8)
+              : receipt.padRight(8);
           name = name.length > 25 ? name.substring(0, 25) : name.padRight(25);
-          amount = amount.length > 10 ? amount.substring(0, 10) : amount.padLeft(10);
+          amount = amount.length > 10
+              ? amount.substring(0, 10)
+              : amount.padLeft(10);
           line = "$receipt $name $amount";
         }
-        
+
         contentBytes += generator.text(line);
       }
-      
+
       contentBytes += generator.hr();
 
-      contentBytes += _processAlignedText(generator, "Total Receipts :", totalReceipts, paperSize);
-      contentBytes += _processAlignedText(generator, "Total Amount   :", "Rs $totalAmount", paperSize);
+      contentBytes += _processAlignedText(
+        generator,
+        "Total Receipts :",
+        totalReceipts,
+        paperSize,
+      );
+      contentBytes += _processAlignedText(
+        generator,
+        "Total Amount   :",
+        "Rs $totalAmount",
+        paperSize,
+      );
       contentBytes += generator.hr();
 
       // Payment summary
@@ -1071,20 +1312,38 @@ class PrinterService {
         "PAYMENT SUMMARY",
         styles: PosStyles(align: PosAlign.center, bold: true),
       );
-      
+
       if (cashCount.isNotEmpty && cashAmount.isNotEmpty) {
-        contentBytes += _processAlignedText(generator, "Cash ($cashCount) :", "Rs $cashAmount", paperSize);
+        contentBytes += _processAlignedText(
+          generator,
+          "Cash ($cashCount) :",
+          "Rs $cashAmount",
+          paperSize,
+        );
       }
       if (chequeCount.isNotEmpty && chequeAmount.isNotEmpty) {
-        contentBytes += _processAlignedText(generator, "Cheque ($chequeCount) :", "Rs $chequeAmount", paperSize);
+        contentBytes += _processAlignedText(
+          generator,
+          "Cheque ($chequeCount) :",
+          "Rs $chequeAmount",
+          paperSize,
+        );
       }
-      
+
       contentBytes += generator.hr();
-      contentBytes += generator.text("THANK YOU", styles: PosStyles(align: PosAlign.center));
-      
-      String finalAgent = agentName.trim().isNotEmpty ? agentName : (companyInfo['agent'] ?? "");
+      contentBytes += generator.text(
+        "THANK YOU",
+        styles: PosStyles(align: PosAlign.center),
+      );
+
+      String finalAgent = agentName.trim().isNotEmpty
+          ? agentName
+          : (companyInfo['agent'] ?? "");
       if (finalAgent.isNotEmpty) {
-        contentBytes += generator.text("AGENT : $finalAgent", styles: PosStyles(align: PosAlign.center));
+        contentBytes += generator.text(
+          "AGENT : $finalAgent",
+          styles: PosStyles(align: PosAlign.center),
+        );
       }
 
       // Build ZCS text version
@@ -1105,11 +1364,7 @@ class PrinterService {
 
       // Use unified print method
       final bytes = _buildUniversalPrintBytes(generator, contentBytes);
-      return await unifiedPrint(
-        textVersion: zcsText,
-        escBytes: bytes,
-      );
-
+      return await unifiedPrint(textVersion: zcsText, escBytes: bytes);
     } catch (e, st) {
       debugPrint("❌ printCombinedCollectionReport error: $e\n$st");
       return false;
@@ -1142,43 +1397,59 @@ class PrinterService {
     lines.add(_lineSep());
 
     // Table header
-    lines.add(_alignBoth("RCPT", "NAME", maxChars: cols - 10) + " AMOUNT");
+    lines.add(_alignBoth("RECEIPT  NAME", "AMOUNT", maxChars: cols - 10) );
     lines.add(_lineSep());
 
     // Collection data
     for (var item in collectionData) {
-      String receipt = item["receipt"]?.toString() ?? item["receipt_no"]?.toString() ?? "";
-      String name = item["name"]?.toString() ?? 
-                   item["customer_name"]?.toString() ?? 
-                   item["id"]?.toString() ?? "";
-      String amount = item["amount"]?.toString() ?? item["total"]?.toString() ?? "0";
-      
+      String receipt =
+          item["receipt"]?.toString() ?? item["receipt_no"]?.toString() ?? "";
+      String name =
+          item["name"]?.toString() ??
+          item["customer_name"]?.toString() ??
+          item["id"]?.toString() ??
+          "";
+      String amount =
+          item["amount"]?.toString() ?? item["total"]?.toString() ?? "0";
+
       // Truncate if needed
-      receipt = receipt.length > 6 ? receipt.substring(0, 6) : receipt.padRight(6);
+      receipt = receipt.length > 6
+          ? receipt.substring(0, 6)
+          : receipt.padRight(6);
       name = name.length > 20 ? name.substring(0, 20) : name.padRight(20);
-      amount = amount.length > 8 ? amount.substring(0, 8) : amount.padLeft(8);
-      
-      lines.add("$receipt $name $amount");
+      amount = amount.length > 8 ? amount.substring(0, 8) : amount.padLeft(12);
+
+      lines.add("$receipt $name : $amount");
     }
 
     lines.add(_lineSep());
     lines.add(_alignBoth("Total Receipts :", totalReceipts, maxChars: cols));
-    lines.add(_alignBoth("Total Amount   :", "Rs $totalAmount", maxChars: cols));
+    lines.add(
+      _alignBoth("Total Amount   :", "Rs $totalAmount", maxChars: cols),
+    );
     lines.add(_lineSep());
 
     // Payment summary
     lines.add(_centerText("PAYMENT SUMMARY", cols));
-    
+
     if (cashCount.isNotEmpty && cashAmount.isNotEmpty) {
-      lines.add(_alignBoth("Cash ($cashCount) :", "Rs $cashAmount", maxChars: cols));
+      lines.add(
+        _alignBoth("Cash ($cashCount) :", "Rs $cashAmount", maxChars: cols),
+      );
     }
     if (chequeCount.isNotEmpty && chequeAmount.isNotEmpty) {
-      lines.add(_alignBoth("Cheque ($chequeCount) :", "Rs $chequeAmount", maxChars: cols));
+      lines.add(
+        _alignBoth(
+          "Cheque ($chequeCount) :",
+          "Rs $chequeAmount",
+          maxChars: cols,
+        ),
+      );
     }
-    
+
     lines.add(_lineSep());
     lines.add(_centerText("THANK YOU", cols));
-    
+
     if (agentName.trim().isNotEmpty) {
       lines.add(_centerText("AGENT : $agentName", cols));
     }
@@ -1219,8 +1490,9 @@ class PrinterService {
       // Get company info for dynamic header
       final info = await _getCompany();
       final headerLines = _buildZcsHeader(info);
-      
-      final simpleText = '''
+
+      final simpleText =
+          '''
 ${headerLines.join('\n')}
 ================================
        TEST PRINT ZCS
@@ -1247,6 +1519,6 @@ THANK YOU
   Future<void> debugStoredData() async {
     final prefs = await SharedPreferences.getInstance();
     debugPrint("Company Data: ${prefs.get("com_data")}");
-    debugPrint(" User Data: ${prefs.get("user_data")}"); 
+    debugPrint(" User Data: ${prefs.get("user_data")}");
   }
 }
