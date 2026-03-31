@@ -547,42 +547,60 @@ class PrinterService {
     if (hasHeader) bytes += generator.hr();
     return bytes;
   }
+void addCenteredWrappedText(
+  List<String> lines,
+  String text,
+  int cols,
+) {
+  final wrapped = _breakTextIntoLines(text, cols);
+
+  for (final line in wrapped) {
+    lines.add(_centerText(line.trim(), cols));
+  }
+}
 
   // ---------- Build ZCS header (dynamic from company data) ----------
   List<String> _buildZcsHeader(Map<String, String> company) {
-    final cols = 48; // fixed 48 for ZCS text mode
-    final lines = <String>[];
+  final cols = 48;
+  final lines = <String>[];
 
-    final name = company['name'] ?? '';
-    final address = company['address'] ?? '';
-    final phone = company['phone'] ?? '';
+  final name = company['name'] ?? '';
+  final address = company['address'] ?? '';
+  final phone = company['phone'] ?? '';
 
-    // Use stored company data if available, otherwise use default
-    if (name.isNotEmpty) {
-      lines.add(_centerText(name.toUpperCase(), cols));
-    } else {
-      lines.add(_centerText("LOGANATHAN CHITS PRIVATE LIMITED", cols));
-    }
-
-    if (address.isNotEmpty) {
-      // Split address into lines if it's too long
-      final addressLines = _breakTextIntoLines(address, cols);
-      for (final line in addressLines) {
-        lines.add(_centerText(line, cols));
-      }
-    } else {
-      lines.add(_centerText("Trichy Main Road, Vaiyampatti", cols));
-      lines.add(_centerText("Tiruchirappalli - 621315", cols));
-    }
-
-    if (phone.isNotEmpty) {
-      lines.add(_centerText("Ph: $phone", cols));
-    } else {
-      lines.add(_centerText("Ph: 8248614329", cols));
-    }
-
-    return lines;
+  if (name.isNotEmpty) {
+    addCenteredWrappedText(lines, name.toUpperCase(), cols);
   }
+
+  if (address.isNotEmpty) {
+    final addressLines = _breakTextIntoLines(address, cols);
+    for (final line in addressLines) {
+      lines.add(_centerText(line, cols));
+    }
+  }
+
+  if (phone.isNotEmpty) {
+    lines.add(_centerText("Ph: $phone", cols));
+  }
+
+  // 🔍 DEBUG VISUAL CHECK
+  debugPrint("========== ZCS HEADER DEBUG ==========");
+  for (final l in lines) {
+    debugPrint("|$l| (${l.length})");
+  }
+  debugPrint("=====================================");
+
+  return lines;
+}
+
+List<String> centerWrapped(String text, int cols) {
+  final int wrapWidth = cols - 12; // visual sweet spot
+
+  final wrapped = _breakTextIntoLines(text, wrapWidth);
+
+  return wrapped.map((l) => _centerText(l.trim(), cols)).toList();
+}
+
 
   // ---------- Build universal print bytes ----------
   List<int> _buildUniversalPrintBytes(
@@ -1161,7 +1179,7 @@ class PrinterService {
     // main rows
     lines.add(kv("RECEIPT NO", receiptNo));
     lines.add(kv("CUST NAME", customer));
-    lines.add(kv("LOAN ID", loanId));
+    lines.add(kv("LOAN ID NO", loanId));
     lines.add(kv("GROUP NAME", groupName));
     lines.add(kv("PAY MODE", payMode));
     lines.add(_lineSep());
@@ -1200,8 +1218,8 @@ class PrinterService {
   }
 
   String kv(String key, String value) {
-    const leftWidth = 18; // fixed
-    return key.padRight(leftWidth) + ": " + value;
+    //const leftWidth = 18; // fixed
+    return key.padRight(40) + ": " + value;
   }
 
   // ------------------ 🔹 Combined Collection Report - UNIVERSAL -------------------

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/RECEPIT/loanrecepitscreen3.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -88,6 +89,7 @@ class _Loanrecepitscreen2State extends State<Loanrecepitscreen2> {
     }
   }
 
+
   @override
   void dispose() {
     _amountControllers.forEach((key, controller) => controller.dispose());
@@ -130,6 +132,7 @@ class _Loanrecepitscreen2State extends State<Loanrecepitscreen2> {
         return;
       }
 
+      
       if (customerName.isEmpty) {
         setState(() {
           _isLoading = false;
@@ -445,6 +448,10 @@ class _Loanrecepitscreen2State extends State<Loanrecepitscreen2> {
                       border: InputBorder.none,
                       contentPadding: EdgeInsets.zero,
                     ),
+                    // Add input formatters to restrict symbols
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                    ],
                   ),
                 ),
               ],

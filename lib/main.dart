@@ -14,9 +14,6 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await EasyLocalization.ensureInitialized();
 
-  // ⭐ CRITICAL: Detect ZCS Printer before your app starts
- await PrinterService.detectZcsPrinter(); // 🔥 REQUIRED FIX
-
   runApp(
     EasyLocalization(
       supportedLocales: const [
@@ -39,6 +36,11 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await PrinterService.detectZcsPrinter();
+    });
+
     return ChangeNotifierProvider(
       create: (_) => ThemeProvider(),
       child: Consumer<ThemeProvider>(
@@ -51,8 +53,6 @@ class MyApp extends StatelessWidget {
             localizationsDelegates: context.localizationDelegates,
             supportedLocales: context.supportedLocales,
             locale: context.locale,
-
-            // 🔑 This auto-redirects user based on login status
             home: const AuthCheck(),
           );
         },

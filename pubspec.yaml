@@ -2,7 +2,7 @@ name: microfinsoft_flutter
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 1.0.0+3
+version: 1.0.0+4
 
 environment:
   sdk: ">=3.8.1 <4.0.0"
@@ -39,6 +39,8 @@ dependencies:
   flutter_image_compress: ^2.4.0
   path_provider: ^2.1.5
   path: ^1.9.1
+  package_info_plus: ^9.0.0
+  sms_autofill: ^2.4.1
 
 
 

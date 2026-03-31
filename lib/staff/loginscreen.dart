@@ -568,33 +568,33 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 15),
-                      // Row(
-                      //   mainAxisAlignment: MainAxisAlignment.center,
-                      //   children: [
-                      //     Text(
-                      //       "Don't have an account? ",
-                      //       style: GoogleFonts.nunito(color: Colors.white),
-                      //     ),
-                      //     // GestureDetector(
-                      //     //   onTap: () {
-                      //     //     Navigator.push(
-                      //     //       context,
-                      //     //       MaterialPageRoute(
-                      //     //         builder: (_) => const RegisterScreen(),
-                      //     //       ),
-                      //     //     );
-                      //     //   },
-                      //     //   child: Text(
-                      //     //     "Register Now",
-                      //     //     style: GoogleFonts.nunito(
-                      //     //       color: Colors.white,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            "Don't have an account? ",
+                            style: GoogleFonts.nunito(color: Colors.white),
+                          ),
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const RegisterScreen(),
+                                ),
+                              );
+                            },
+                            child: Text(
+                              "Register Now",
+                              style: GoogleFonts.nunito(
+                                color: Colors.white,
 
-                      //     //       fontWeight: FontWeight.bold,
-                      //     //     ),
-                      //     //   ),
-                      //     // ),
-                      //   ],
-                      // ),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),

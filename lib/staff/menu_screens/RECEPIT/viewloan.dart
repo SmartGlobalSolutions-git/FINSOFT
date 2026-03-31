@@ -20,6 +20,7 @@ class LoanReceipt {
   final int payType;
   final String remarks;
   final String balance; // <-- New field
+  final String? groupName; // <-- New optional field
 
   LoanReceipt({
     required this.receiptId,
@@ -32,6 +33,7 @@ class LoanReceipt {
     required this.payType,
     required this.remarks,
     required this.balance, // <-- include here
+    this.groupName, // <-- include here
   });
 
   factory LoanReceipt.fromJson(Map<String, dynamic> json) {
@@ -159,6 +161,7 @@ class _ViewLoanScreenState extends State<ViewLoanScreen> {
 
       if (response.statusCode == 200) {
         final jsonResponse = jsonDecode(response.body);
+       print( "view: $jsonResponse");
         if (jsonResponse['status'] == true) {
           List<dynamic> data = jsonResponse['data'];
           setState(() {
@@ -402,7 +405,7 @@ class _LoanReceiptDetailScreenState extends State<LoanReceiptDetailScreen> {
         customerName: widget.receipt.name,
         receiptNo: widget.receipt.receiptId.toString(),
         loanId: widget.receipt.loanId.toString(),
-        groupName: " ",
+        groupName: widget.receipt.groupName ?? 'N/A',
         payType: widget.payTypeMap[widget.receipt.payType] ?? widget.receipt.payType.toString(),
         total: widget.receipt.amount.toString(),
         balanceAmount: widget.receipt.balance, // <-- pass actual balance
