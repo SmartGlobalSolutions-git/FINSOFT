@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'package:microfinsoft_flutter/staff/menu_screens/ENROLLEMENT/document_upload';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/Verificationstatus.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/verificationlist.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/Verification/loan_application.dart';
@@ -13,6 +14,7 @@ import 'package:microfinsoft_flutter/staff/menu_screens/RECEPIT/viewloan.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/loancollectionreport1.dart';
 //import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/rootaudit.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/customerreport.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/loanoverdue.dart';
 //import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/tempidreport1.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/Verification/new_lead.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/Verification/document_verification.dart';
@@ -668,6 +670,12 @@ class _DrawerScreenState extends State<DrawerScreen> {
                         menuItems: [
                           menuRow(Icons.person_add_alt_outlined, 'New Customer', NewSubscriberScreen(), section: 'ENROLLMENT'),
                            menuRow(Icons.qr_code_2_outlined, 'Create Loan ID', CreateTempIDScreen(), section: 'ENROLLMENT'),
+                           menuRow(
+                            Icons.file_upload_outlined,
+                            'Document Upload',
+                            const DocumentUploadScreen(),
+                            section: 'ENROLLMENT',
+                          ),
                           // menuRow(Icons.groups_2_outlined, 'Group Assign', GroupAssignScreen(), section: 'ENROLLMENT'),
                          // menuRow(Icons.assignment_outlined, 'New Loan', EnrollmentHomePage(), section: 'ENROLLMENT'),
                         ],
@@ -700,6 +708,8 @@ class _DrawerScreenState extends State<DrawerScreen> {
                           menuRow(Icons.person_search_outlined, 'Customer Report', const SubscriberReportScreen(), section: 'REPORTS'),
                           menuRow(Icons.verified_user_outlined, 'Loan Verification Report', const Verificationlist(), section: 'REPORTS'),
                           menuRow(Icons.verified_user, ' Loan Verification Status ', const Verificationstatus(), section: 'REPORTS'),
+                           menuRow(Icons.money_off_csred_outlined, ' Loan overdue Report ', const LoanOverduePage(), section: 'REPORTS'),
+                          //  menuRow(Icons.macro_off_outlined, ' End Due Report  ', const Verificationstatus(), section: 'REPORTS'),
                           
                         //  menuRow(Icons.numbers_outlined, 'Temp ID Report', const TempIDReportScreen(), section: 'REPORTS'),
                           // menuRow(Icons.currency_exchange_outlined, 'Expenses Report', ExpenseScreen(), section: 'REPORTS'),

@@ -41,6 +41,7 @@ dependencies:
   path: ^1.9.1
   package_info_plus: ^9.0.0
   sms_autofill: ^2.4.1
+  url_launcher: ^6.3.2
 
 
 

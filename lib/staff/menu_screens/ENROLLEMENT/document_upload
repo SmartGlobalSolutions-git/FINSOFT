@@ -1,0 +1,593 @@
+import 'dart:io';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+class DocumentInfo {
+  String? documentTypeId;
+  String? documentTypeName;
+  File? file;
+  double uploadProgress;
+  bool isUploading;
+  String? fileSize;
+
+  DocumentInfo({
+    this.documentTypeId,
+    this.documentTypeName,
+    this.file,
+    this.uploadProgress = 0.0,
+    this.isUploading = false,
+    this.fileSize,
+  });
+}
+
+class DocumentUploadScreen extends StatefulWidget {
+  const DocumentUploadScreen({super.key});
+
+  @override
+  State<DocumentUploadScreen> createState() => _DocumentUploadScreenState();
+}
+
+class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
+  final Color primaryColor = const Color(0xFF8E44AD);
+  final Color borderColor = const Color(0xFFD7BDE2);
+
+  List<Map<String, dynamic>> dynamicDocTypes = [];
+  bool _isLoadingTypes = true;
+  bool _isSubmitting = false;
+  final List<DocumentInfo> documentSlots = [DocumentInfo()];
+  final ImagePicker _picker = ImagePicker();
+  
+  final _searchController = TextEditingController();
+  String? _selectedLeadId;
+  String? _selectedLeadName;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchDocumentTypes();
+  }
+
+  Future<void> _fetchDocumentTypes() async {
+    const String apiUrl = "https://microfinsoft.com/wapp/api/mobile/";
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final String cid = prefs.getString('cid') ?? "";
+      final String lt = prefs.getString('lt') ?? "";
+      final String ln = prefs.getString('ln') ?? "";
+      final String deviceId = prefs.getString('device_id') ?? "";
+
+      if (cid.isEmpty) {
+        _showError("Company ID (cid) not found. Please login again.");
+        return;
+      }
+
+      final response = await http.post(
+        Uri.parse(apiUrl),
+        body: {
+          "type": "179",
+          "cid": cid,
+          "lt": lt,
+          "ln": ln,
+          "device_id": deviceId,
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['status'] == true && data['data'] != null) {
+          setState(() {
+            dynamicDocTypes = (data['data'] as List).map((e) => Map<String, dynamic>.from(e)).toList();
+            _isLoadingTypes = false;
+          });
+        }
+      }
+    } catch (e) {
+      _showError("Error connecting to server: $e");
+    } finally {
+      if (mounted) setState(() => _isLoadingTypes = false);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _searchLeads(String query) async {
+    if (query.length < 2) return [];
+    
+    const String apiUrl = "https://microfinsoft.com/wapp/api/mobile/";
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final String cid = prefs.getString('cid') ?? "";
+      final String lt = prefs.getString('lt') ?? "";
+      final String ln = prefs.getString('ln') ?? "";
+      final String deviceId = prefs.getString('device_id') ?? "";
+
+      final response = await http.post(
+        Uri.parse(apiUrl),
+        body: {
+          "type": "180",
+          "cid": cid,
+          "lt": lt,
+          "ln": ln,
+          "device_id": deviceId,
+          "search": query,
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['status'] == true && data['data'] != null) {
+          return List<Map<String, dynamic>>.from(data['data']);
+        }
+      }
+    } catch (e) {
+      debugPrint("Search error: $e");
+    }
+    return [];
+  }
+
+  // Method to submit all documents
+  Future<void> _submitAllDocuments() async {
+    // 1. Validation
+    if (_selectedLeadId == null) {
+      _showError("Please select a Lead (Name or ID) first.");
+      return;
+    }
+
+    final docsToUpload = documentSlots.where((slot) => slot.file != null && slot.documentTypeId != null).toList();
+    if (docsToUpload.isEmpty) {
+      _showError("No documents selected to upload.");
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    const String apiUrl = "https://microfinsoft.com/wapp/api/mobile/";
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final String cid = prefs.getString('cid') ?? "";
+      final String lt = prefs.getString('lt') ?? "";
+      final String ln = prefs.getString('ln') ?? "";
+      final String deviceId = prefs.getString('device_id') ?? "";
+      final String uid = prefs.get('uid')?.toString() ?? "0";
+
+      int successCount = 0;
+
+      for (var slot in docsToUpload) {
+        var request = http.MultipartRequest('POST', Uri.parse(apiUrl));
+        request.fields.addAll({
+          "type": "181",
+          "cid": cid,
+          "lt": lt,
+          "ln": ln,
+          "device_id": deviceId,
+          "doc_type": slot.documentTypeId!,
+          "lead_id": _selectedLeadId!,
+          "uid": uid,
+          "name": _selectedLeadName ?? "",
+        });
+
+        request.files.add(await http.MultipartFile.fromPath('file', slot.file!.path));
+
+        var response = await request.send();
+        final responseBody = await response.stream.bytesToString();
+        final data = jsonDecode(responseBody);
+
+        if (response.statusCode == 200 && data['status'] == true) {
+          successCount++;
+        }
+      }
+
+      if (successCount == docsToUpload.length) {
+        _showSuccess("All $successCount documents uploaded successfully!");
+        // Optional: clear screen or navigate back
+        setState(() {
+          documentSlots.clear();
+          documentSlots.add(DocumentInfo());
+          _selectedLeadId = null;
+          _selectedLeadName = null;
+          _searchController.clear();
+        });
+      } else {
+        _showError("Uploaded $successCount of ${docsToUpload.length} documents. Check network and try again.");
+      }
+    } catch (e) {
+      _showError("Submission error: $e");
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.red),
+    );
+  }
+
+  void _showSuccess(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.green),
+    );
+  }
+
+  double getResponsiveSize(BuildContext context, double value) {
+    return value * (MediaQuery.of(context).size.width / 390);
+  }
+
+  Future<void> _pickDocument(int index) async {
+    try {
+      final XFile? pickedFile = await _picker.pickImage(source: ImageSource.gallery);
+      if (pickedFile != null) {
+        final file = File(pickedFile.path);
+        final bytes = await file.length();
+        String formattedSize;
+        if (bytes < 1024) {
+          formattedSize = "$bytes B";
+        } else if (bytes < 1024 * 1024) {
+          formattedSize = "${(bytes / 1024).toStringAsFixed(2)} KB";
+        } else {
+          formattedSize = "${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB";
+        }
+
+        setState(() {
+          documentSlots[index].file = file;
+          documentSlots[index].fileSize = formattedSize;
+          documentSlots[index].isUploading = true;
+          documentSlots[index].uploadProgress = 0.0;
+        });
+        _simulateUpload(index);
+      }
+    } catch (e) {
+      debugPrint("Error picking file: $e");
+    }
+  }
+
+  void _simulateUpload(int index) async {
+    for (int i = 0; i <= 100; i += 10) {
+      await Future.delayed(const Duration(milliseconds: 200));
+      if (!mounted) return;
+      setState(() {
+        documentSlots[index].uploadProgress = i / 100.0;
+        if (i == 100) {
+          documentSlots[index].isUploading = false;
+        }
+      });
+    }
+  }
+
+  void _removeSlot(int index) {
+    setState(() {
+      if (documentSlots.length > 1) {
+        documentSlots.removeAt(index);
+      } else {
+        documentSlots[index] = DocumentInfo();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: Colors.white,
+          appBar: AppBar(
+            backgroundColor: Colors.white,
+            elevation: 0,
+            leading: IconButton(
+              icon: Icon(Icons.arrow_back, color: primaryColor, size: getResponsiveSize(context, 24)),
+              onPressed: () => Navigator.pop(context),
+            ),
+            title: Text(
+              'Document Upload',
+              style: GoogleFonts.nunito(
+                color: primaryColor,
+                fontWeight: FontWeight.w600,
+                fontSize: getResponsiveSize(context, 22),
+              ),
+            ),
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Container(color: Colors.grey.withOpacity(0.2), height: 1),
+            ),
+          ),
+          body: _isLoadingTypes
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: getResponsiveSize(context, 20),
+                      vertical: getResponsiveSize(context, 24),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildAutocompleteField(),
+                        SizedBox(height: getResponsiveSize(context, 24)),
+                        ListView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: documentSlots.length,
+                          itemBuilder: (context, index) {
+                            return Padding(
+                              padding: EdgeInsets.only(bottom: getResponsiveSize(context, 20)),
+                              child: _buildDocumentEntry(index),
+                            );
+                          },
+                        ),
+                        _buildAddNewButton(),
+                        SizedBox(height: getResponsiveSize(context, 40)),
+                        Center(child: _buildSubmitButton()),
+                        SizedBox(height: getResponsiveSize(context, 20)),
+                      ],
+                    ),
+                  ),
+                ),
+        ),
+        if (_isSubmitting)
+          Container(
+            color: Colors.black26,
+            child: const Center(child: CircularProgressIndicator()),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildAutocompleteField() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Autocomplete<Map<String, dynamic>>(
+        displayStringForOption: (option) => option['label'] ?? '',
+        optionsBuilder: (TextEditingValue textEditingValue) async {
+          if (textEditingValue.text.isEmpty) return const Iterable<Map<String, dynamic>>.empty();
+          return await _searchLeads(textEditingValue.text);
+        },
+        onSelected: (Map<String, dynamic> selection) {
+          setState(() {
+            _selectedLeadId = selection['lead_id']?.toString();
+            _selectedLeadName = selection['lead_name'];
+          });
+          _searchController.text = selection['label'] ?? '';
+        },
+        fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+          return TextField(
+            controller: controller,
+            focusNode: focusNode,
+            style: GoogleFonts.nunito(fontSize: getResponsiveSize(context, 15)),
+            decoration: InputDecoration(
+              hintText: 'Name or ID',
+              hintStyle: GoogleFonts.nunito(color: Colors.grey[500], fontSize: getResponsiveSize(context, 14)),
+              contentPadding: EdgeInsets.symmetric(horizontal: getResponsiveSize(context, 16), vertical: getResponsiveSize(context, 14)),
+              border: InputBorder.none,
+            ),
+          );
+        },
+        optionsViewBuilder: (context, onSelected, options) {
+          return Align(
+            alignment: Alignment.topLeft,
+            child: Material(
+              elevation: 4,
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                width: MediaQuery.of(context).size.width - getResponsiveSize(context, 40),
+                constraints: const BoxConstraints(maxHeight: 200),
+                child: ListView.builder(
+                  padding: EdgeInsets.zero,
+                  shrinkWrap: true,
+                  itemCount: options.length,
+                  itemBuilder: (BuildContext context, int index) {
+                    final option = options.elementAt(index);
+                    return ListTile(
+                      title: Text(option['label'] ?? '', style: GoogleFonts.nunito(fontSize: 14)),
+                      onTap: () => onSelected(option),
+                    );
+                  },
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildDocumentEntry(int index) {
+    final slot = documentSlots[index];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(flex: 2, child: _buildDropdown(index)),
+            SizedBox(width: getResponsiveSize(context, 12)),
+            _buildUploadButton(index),
+          ],
+        ),
+        if (slot.file != null) ...[
+          SizedBox(height: getResponsiveSize(context, 16)),
+          _buildUploadCard(index),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildDropdown(int index) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: getResponsiveSize(context, 16)),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          isExpanded: true,
+          hint: Text(
+            'Document Type',
+            style: GoogleFonts.nunito(
+              color: Colors.black87,
+              fontSize: getResponsiveSize(context, 14),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          value: documentSlots[index].documentTypeName,
+          icon: Icon(Icons.keyboard_arrow_down, color: primaryColor, size: getResponsiveSize(context, 26)),
+          items: dynamicDocTypes.map((doc) {
+            final String name = doc['name'] ?? 'Unknown';
+            return DropdownMenuItem<String>(
+              value: name,
+              child: Text(name, style: GoogleFonts.nunito(fontSize: getResponsiveSize(context, 14))),
+            );
+          }).toList(),
+          onChanged: (newValue) {
+            setState(() {
+              documentSlots[index].documentTypeName = newValue;
+              final selectedDoc = dynamicDocTypes.firstWhere((d) => d['name'] == newValue);
+              documentSlots[index].documentTypeId = selectedDoc['id']?.toString();
+            });
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUploadButton(int index) {
+    return ElevatedButton(
+      onPressed: () => _pickDocument(index),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: primaryColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        padding: EdgeInsets.symmetric(horizontal: getResponsiveSize(context, 32), vertical: getResponsiveSize(context, 18)),
+        elevation: 2,
+      ),
+      child: Text(
+        'upload',
+        style: GoogleFonts.nunito(
+          color: Colors.white,
+          fontSize: getResponsiveSize(context, 15),
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUploadCard(int index) {
+    final slot = documentSlots[index];
+    final fileName = slot.file?.path.split('/').last ?? 'Unknown';
+    final fileSize = slot.fileSize ?? "Unknown";
+
+    return Container(
+      padding: EdgeInsets.all(getResponsiveSize(context, 16)),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: EdgeInsets.all(getResponsiveSize(context, 8)),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(Icons.image_outlined, color: Colors.grey, size: getResponsiveSize(context, 20)),
+              ),
+              SizedBox(width: getResponsiveSize(context, 12)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      fileName,
+                      style: GoogleFonts.nunito(
+                        fontWeight: FontWeight.w700,
+                        fontSize: getResponsiveSize(context, 14),
+                        color: Colors.black87,
+                      ),
+                    ),
+                    Text(
+                      slot.isUploading ? '$fileSize | uploading...' : '$fileSize | Complete',
+                      style: GoogleFonts.nunito(
+                        color: Colors.grey,
+                        fontSize: getResponsiveSize(context, 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: () => _removeSlot(index),
+                icon: Icon(Icons.delete_outline, color: primaryColor, size: getResponsiveSize(context, 24)),
+              ),
+            ],
+          ),
+          SizedBox(height: getResponsiveSize(context, 12)),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: LinearProgressIndicator(
+              value: slot.uploadProgress,
+              minHeight: 6,
+              backgroundColor: Colors.grey.shade200,
+              color: Colors.green.shade400,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAddNewButton() {
+    return OutlinedButton(
+      onPressed: () {
+        setState(() {
+          documentSlots.add(DocumentInfo());
+        });
+      },
+      style: OutlinedButton.styleFrom(
+        side: BorderSide(color: borderColor),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        padding: EdgeInsets.symmetric(horizontal: getResponsiveSize(context, 16), vertical: getResponsiveSize(context, 8)),
+      ),
+      child: Text(
+        '+ Add New',
+        style: GoogleFonts.nunito(
+          color: primaryColor,
+          fontWeight: FontWeight.w600,
+          fontSize: getResponsiveSize(context, 14),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSubmitButton() {
+    return SizedBox(
+      width: getResponsiveSize(context, 220),
+      child: ElevatedButton(
+        onPressed: _isSubmitting ? null : _submitAllDocuments,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: primaryColor,
+          padding: EdgeInsets.symmetric(vertical: getResponsiveSize(context, 16)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        child: Text(
+          'Submit All Documents',
+          style: GoogleFonts.nunito(
+            fontSize: getResponsiveSize(context, 16),
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    );
+  }
+}
