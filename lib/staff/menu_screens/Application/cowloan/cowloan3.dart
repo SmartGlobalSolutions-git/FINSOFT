@@ -207,7 +207,7 @@ Future<void> loadSharedPreferences() async {
 
       print('🔍 Submitting cow loan data: $requestBody');
       
-      final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+      final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
       final response = await http.post(
         url,
         body: requestBody,

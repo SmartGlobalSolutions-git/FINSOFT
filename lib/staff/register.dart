@@ -8,9 +8,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sms_autofill/sms_autofill.dart'; // Add this import
 
 // API endpoints
-const String REGISTRATION_API_URL = "https://microfinsoft.com/wapp/api/mobile/";
+const String REGISTRATION_API_URL = "https://finsoft.ai.in/wapp/api/mobile/";
 const String OTP_VERIFICATION_API_URL =
-    "https://microfinsoft.com/wapp/api/mobile/";
+    "https://finsoft.ai.in/wapp/api/mobile/";
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});

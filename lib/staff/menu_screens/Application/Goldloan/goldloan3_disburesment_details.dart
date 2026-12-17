@@ -130,7 +130,7 @@
 //     });
 
 //     try {
-//       final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+//       final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
 //       final response = await http.post(
 //         url,
 //         body: {
@@ -238,7 +238,7 @@
 //       print('   $key: $value');
 //     });
 
-//     final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+//     final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
 //     final response = await http.post(
 //       url,
 //       body: requestBody,
@@ -404,7 +404,7 @@
 
 //     print('🔍 Trying with alternative column names...');
     
-//     final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+//     final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
 //     final response = await http.post(
 //       url,
 //       body: requestBody,
@@ -492,7 +492,7 @@
 //         'ifsc_code': ifscCodeController.text,
 //       };
       
-//       final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+//       final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
 //       final response = await http.post(
 //         url,
 //         body: requestBody,

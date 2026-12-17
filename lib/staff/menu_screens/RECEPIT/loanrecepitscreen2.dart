@@ -177,7 +177,7 @@ class _Loanrecepitscreen2State extends State<Loanrecepitscreen2> {
 
     try {
       final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'), // Changed URL
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'), // Changed URL
         body: body,
       );
 

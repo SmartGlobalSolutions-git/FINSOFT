@@ -101,7 +101,7 @@ class _ChitBalanceState extends State<ChitBalance> {
 
     try {
       final response = await http.post(
-        Uri.parse("https://microfinsoft.com/wapp/api/mobile/"),
+        Uri.parse("https://finsoft.ai.in/wapp/api/mobile/"),
         body: {
           "type": "102",
           "lt": lt!,
@@ -193,7 +193,7 @@ class _ChitBalanceState extends State<ChitBalance> {
       }
 
       final response = await http.post(
-        Uri.parse("https://microfinsoft.com/wapp/api/mobile/"),
+        Uri.parse("https://finsoft.ai.in/wapp/api/mobile/"),
         body: {
           "type": "119",
           "loan_id": chitId,

@@ -146,7 +146,7 @@ Future<void> _fetchDataForField(String searchTerm, String searchField) async {
     if (searchField == 'group') body['group_name'] = searchTerm;
 
     final response = await http.post(
-      Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+      Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         'Authorization': 'Bearer $token',

@@ -48,7 +48,7 @@ class MyApp extends StatelessWidget {
           return MaterialApp(
             navigatorKey: navigatorKey,
             debugShowCheckedModeBanner: false,
-            title: 'Microfinsoft Flutter',
+            title: 'Finsoft Flutter',
             themeMode: themeProvider.themeMode,
             localizationsDelegates: context.localizationDelegates,
             supportedLocales: context.supportedLocales,

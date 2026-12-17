@@ -161,7 +161,7 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
 
     try {
       final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
         body: body,
       );
 
@@ -196,7 +196,7 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
 
     try {
       final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
         body: body,
       );
 
@@ -254,7 +254,7 @@ class _Loanrecepitscreen1State extends State<Loanrecepitscreen1> {
 
     try {
       final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
         body: body,
       );
 

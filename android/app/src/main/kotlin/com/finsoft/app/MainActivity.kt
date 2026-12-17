@@ -1,4 +1,4 @@
-package com.microfinsoft.app
+package com.finsoft.app
 
 import android.text.Layout
 import android.util.Log

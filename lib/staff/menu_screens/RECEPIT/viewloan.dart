@@ -71,7 +71,7 @@ class _ViewLoanScreenState extends State<ViewLoanScreen> {
   Map<int, String> _payTypeMap = {}; // Map for pay types
 
   // API Config
-  static const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+  static const String apiUrl = 'https://finsoft.ai.in/wapp/api/mobile/';
   static const String typeLoan = '112'; // Loan receipt type
   static const String typePay = '116'; // Pay type dropdown
 

@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.microfinsoft.app">
+    package="com.finsoft.app">
 
     <!-- 🔹 Required permissions -->
     <uses-permission android:name="android.permission.BLUETOOTH" />
@@ -14,7 +14,7 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" /> -->
 
     <application
-        android:name="${applicationName}"
+        android:name="${applicationName}"  
         android:label="Microfinsoft"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">

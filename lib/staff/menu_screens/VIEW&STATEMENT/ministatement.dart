@@ -20,7 +20,7 @@ class _MiniStatementScreenState extends State<MiniStatementScreen> {
   bool isLoading = false;
   String errorMessage = '';
 
-  final String baseUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+  final String baseUrl = 'https://finsoft.ai.in/wapp/api/mobile/';
   String lt = '';
   String ln = '';
   String deviceId = '';

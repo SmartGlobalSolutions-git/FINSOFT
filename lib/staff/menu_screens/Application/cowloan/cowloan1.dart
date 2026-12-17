@@ -114,7 +114,7 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
     });
 
     try {
-      final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+      final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
       final response = await http.post(
         url,
         body: {
@@ -162,7 +162,7 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
     });
 
     try {
-      final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+      final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
       final response = await http.post(
         url,
         body: {
@@ -210,7 +210,7 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
     });
 
     try {
-      final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+      final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
       final response = await http.post(
         url,
         body: {

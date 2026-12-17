@@ -15,7 +15,7 @@ class AutocompleteService {
       final lt = prefs.getString('lt') ?? '278';
       final deviceId = prefs.getString('device_id') ?? '9292';
 
-      final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+      final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
       
       print('🔍 API Call - Search: "$searchTerm"');
       print('📋 Params: cid=$cid, type=146, ln=$ln, lt=$lt, device_id=$deviceId, cus_name=$searchTerm');

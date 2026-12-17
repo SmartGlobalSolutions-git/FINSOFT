@@ -109,7 +109,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
   // -------- Fetch Expense Suggestions API --------
   Future<void> _fetchExpenseSuggestions() async {
     try {
-      final uri = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
+      final uri = Uri.parse("https://finsoft.ai.in/wapp/api/mobile/");
       final response = await http.post(uri, body: {
         "cid": cid ?? "",
         "lt": lt ?? "",
@@ -137,7 +137,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
   // -------- Fetch PayType API --------
 Future<void> _fetchPayTypes() async {
   try {
-    final uri = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
+    final uri = Uri.parse("https://finsoft.ai.in/wapp/api/mobile/");
     final response = await http.post(uri, body: {
       "cid": cid ?? "",
       "lt": lt ?? "",
@@ -240,7 +240,7 @@ Future<void> _fetchPayTypes() async {
 
     setState(() => _isLoading = true);
 
-    final uri = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
+    final uri = Uri.parse("https://finsoft.ai.in/wapp/api/mobile/");
     final request = http.MultipartRequest('POST', uri);
 
     request.fields['cid'] = cid!;

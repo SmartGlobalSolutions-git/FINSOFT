@@ -104,7 +104,7 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
 
       // Fetch states - API type 129
       final stateResponse = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
         body: {
           'type': '129',
           'cid': _cid,
@@ -161,7 +161,7 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
 
       // Fetch districts - API type 130
       final districtResponse = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
         body: {
           'type': '130',
           'cid': _cid,
@@ -288,7 +288,7 @@ class _NewSubscriberScreenState extends State<NewSubscriberScreen> {
     });
 
     try {
-      final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+      final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
 
       // Prepare request body
       final requestBody = {

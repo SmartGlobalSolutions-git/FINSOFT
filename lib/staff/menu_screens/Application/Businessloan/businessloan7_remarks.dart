@@ -219,7 +219,7 @@ class _BusinessAdditionalRemarksScreenState
 
       print('🔍 Submitting business loan data...');
       
-      final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+      final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
       final response = await http.post(
         url,
         body: requestBody,

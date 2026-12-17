@@ -15,6 +15,7 @@ import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/loancollectionrep
 //import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/rootaudit.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/customerreport.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/loanoverdue.dart';
+import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/groupoutstanding.dart';
 //import 'package:microfinsoft_flutter/staff/menu_screens/REPORT/tempidreport1.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/Verification/new_lead.dart';
 import 'package:microfinsoft_flutter/staff/menu_screens/Verification/document_verification.dart';
@@ -141,7 +142,7 @@ class _DrawerScreenState extends State<DrawerScreen> {
   }
 
   Future<void> _logoutApiCall() async {
-    final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+    final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
     try {
       var request = http.MultipartRequest('POST', url);
       request.fields['type'] = '133';
@@ -709,6 +710,7 @@ class _DrawerScreenState extends State<DrawerScreen> {
                           menuRow(Icons.verified_user_outlined, 'Loan Verification Report', const Verificationlist(), section: 'REPORTS'),
                           menuRow(Icons.verified_user, ' Loan Verification Status ', const Verificationstatus(), section: 'REPORTS'),
                            menuRow(Icons.money_off_csred_outlined, ' Loan overdue Report ', const LoanOverduePage(), section: 'REPORTS'),
+                           menuRow(Icons.group_outlined, ' Group Outstanding Report ', const GroupOutstandingPage(), section: 'REPORTS'),
                           //  menuRow(Icons.macro_off_outlined, ' End Due Report  ', const Verificationstatus(), section: 'REPORTS'),
                           
                         //  menuRow(Icons.numbers_outlined, 'Temp ID Report', const TempIDReportScreen(), section: 'REPORTS'),
@@ -765,7 +767,7 @@ class _DrawerScreenState extends State<DrawerScreen> {
                       SizedBox(height: fontSize(20, screenWidth)),
                       Center(
                         child: Text(
-                          'Microfinsoft v1.0',
+                          'Finsoft v1.0',
                           style: GoogleFonts.nunito(
                             fontSize: fontSize(12, screenWidth),
                             color: Colors.grey[500],

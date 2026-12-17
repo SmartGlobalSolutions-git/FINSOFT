@@ -209,7 +209,7 @@ class _LoanCollectionReportState extends State<LoanCollectionReport> {
       _noRecordFound = false;
     });
 
-    final Uri url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+    final Uri url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
     final Map<String, String> body = {
       "cid": _cid,
       "lt": _lt,

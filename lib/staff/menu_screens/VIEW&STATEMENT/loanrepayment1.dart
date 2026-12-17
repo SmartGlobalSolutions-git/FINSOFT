@@ -50,7 +50,7 @@ class _ExtractReport1State extends State<ExtractReport1> {
       String cid = prefs.getString("cid") ?? "static_cid";
 
       // New API endpoint
-      const url = "https://microfinsoft.com/wapp/api/mobile/";
+      const url = "https://finsoft.ai.in/wapp/api/mobile/";
 
       // Updated request with new parameters
       final response = await http.post(

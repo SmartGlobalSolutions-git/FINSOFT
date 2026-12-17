@@ -110,7 +110,7 @@ class _GoldDocumentUploadScreenState extends State<GoldDocumentUploadScreen> {
     try {
       var request = http.MultipartRequest(
         'POST',
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
       );
 
       // Add fields

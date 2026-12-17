@@ -70,7 +70,7 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
 
   Future<void> _fetchPayTypes() async {
   try {
-    const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+    const String apiUrl = 'https://finsoft.ai.in/wapp/api/mobile/';
     final response = await http.post(
       Uri.parse(apiUrl),
       headers: {'Content-Type': 'application/x-www-form-urlencoded'},
@@ -126,7 +126,7 @@ class _Loanrecepitscreen3State extends State<Loanrecepitscreen3> {
 
   setState(() => _isLoading = true);
   _savedReceipts.clear();
-  const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+  const String apiUrl = 'https://finsoft.ai.in/wapp/api/mobile/';
 
   try {
     for (var item in widget.selectedLoans) {

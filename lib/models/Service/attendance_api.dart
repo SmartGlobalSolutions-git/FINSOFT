@@ -373,7 +373,7 @@ class CheckOutData {
 }
 
 class AttendanceApi {
-  static const String _baseUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+  static const String _baseUrl = 'https://finsoft.ai.in/wapp/api/mobile/';
 
   static Future<AttendanceResponse> checkIn(
       CheckInRequest request, {

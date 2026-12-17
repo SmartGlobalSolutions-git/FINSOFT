@@ -95,7 +95,7 @@ String staff = '';
   
 
   // API Config
-  static const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+  static const String apiUrl = 'https://finsoft.ai.in/wapp/api/mobile/';
   static const String type = '167'; // Fixed for this report
 
   @override

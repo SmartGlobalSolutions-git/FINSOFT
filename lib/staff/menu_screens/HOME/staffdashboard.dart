@@ -15,6 +15,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:microfinsoft_flutter/main.dart';
 import 'package:microfinsoft_flutter/staff/loginscreen.dart';
 import 'package:microfinsoft_flutter/staff/drawer_screen.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class CompanyModel {
   final String cid;
@@ -167,6 +169,9 @@ class _DashboardState extends State<Dashboard> {
 
       // Start token monitoring immediately
       _startTokenMonitor();
+
+      // Perform version check update
+      _checkVersionUpdate();
     });
   }
 
@@ -424,7 +429,7 @@ class _DashboardState extends State<Dashboard> {
       debugPrint("🔄 COMPANY SWITCH API 112 CALL ===> $body");
 
       final response = await http.post(
-        Uri.parse("https://microfinsoft.com/wapp/api/mobile/"),
+        Uri.parse("https://finsoft.ai.in/wapp/api/mobile/"),
         body: body,
       );
 
@@ -541,7 +546,7 @@ class _DashboardState extends State<Dashboard> {
       debugPrint("🔄 COMPANY SWITCH API 112 CALL ===> $body");
 
       final response = await http.post(
-        Uri.parse("https://microfinsoft.com/wapp/api/mobile/"),
+        Uri.parse("https://finsoft.ai.in/wapp/api/mobile/"),
         body: body,
       );
 
@@ -667,7 +672,7 @@ class _DashboardState extends State<Dashboard> {
     }
 
     try {
-      final url = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
+      final url = Uri.parse("https://finsoft.ai.in/wapp/api/mobile/");
 
       final now = DateTime.now();
       final todayDate =
@@ -951,6 +956,195 @@ class _DashboardState extends State<Dashboard> {
     _loadDashboardData();
     _loadBusinessReportData();
     _loadBranchReportData();
+    _checkVersionUpdate();
+  }
+
+  Future<void> _checkVersionUpdate() async {
+    try {
+      final packageInfo = await PackageInfo.fromPlatform();
+      final currentVersionCode = packageInfo.buildNumber.isEmpty 
+          ? packageInfo.version 
+          : packageInfo.buildNumber;
+
+      final url = Uri.parse("https://finsoft.ai.in/wapp/api/mobile/");
+
+      final String effectiveUid = uid.isNotEmpty ? uid : widget.uid;
+      final String effectiveDeviceId = deviceId.isNotEmpty ? deviceId : "12345";
+      final String effectiveCid = userCid.isNotEmpty ? userCid : widget.cid;
+
+      final body = {
+        "type": "187",
+        "lt": lt,
+        "ln": ln,
+        "device_id": effectiveDeviceId,
+        "cid": effectiveCid,
+        "uid": effectiveUid,
+        "version": currentVersionCode,
+      };
+
+      debugPrint("🔄 VERSION CHECK API (TYPE 187) CALL ===> $body");
+
+      final response = await http
+          .post(url, body: body)
+          .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode != 200) {
+        debugPrint("❌ VERSION CHECK HTTP ERROR: ${response.statusCode}");
+        return;
+      }
+
+      final data = jsonDecode(response.body);
+      debugPrint("🔄 VERSION CHECK RESPONSE ===> $data");
+
+      if (data["error"] == false && data["update_required"] == true) {
+        final downloadUrl = data["download_url"] ?? "https://play.google.com/store/apps/details?id=com.finsoft.app";
+        final message = data["message"] ?? "Need to update app";
+        final latestVersion = data["latest_version"]?.toString() ?? "";
+        
+        _showUpdateDialog(message, downloadUrl, latestVersion);
+      }
+    } catch (e) {
+      debugPrint("❌ Version check error: $e");
+    }
+  }
+
+  void _showUpdateDialog(String message, String downloadUrl, String latestVersion) {
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null) return;
+
+    showDialog(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (dCtx) => WillPopScope(
+        onWillPop: () async => false,
+        child: AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          contentPadding: const EdgeInsets.all(24),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      Color(0xff1A237E),
+                      Color(0xff3f51b5),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xff1A237E).withOpacity(0.3),
+                      blurRadius: 12,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.system_update_rounded,
+                  size: 48,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                "Update Required",
+                style: GoogleFonts.nunito(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xff1A237E),
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                message,
+                style: GoogleFonts.nunito(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.grey[700],
+                  height: 1.4,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              if (latestVersion.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  "Latest Version: $latestVersion",
+                  style: GoogleFonts.nunito(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.grey[500],
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              const SizedBox(height: 28),
+              SizedBox(
+                width: double.infinity,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [
+                        Color(0xff1A237E),
+                        Color(0xff3f51b5),
+                      ],
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xff1A237E).withOpacity(0.3),
+                        blurRadius: 8,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      try {
+                        final Uri url = Uri.parse(downloadUrl);
+                        if (await canLaunchUrl(url)) {
+                          await launchUrl(url, mode: LaunchMode.externalApplication);
+                        } else {
+                          await launchUrl(url, mode: LaunchMode.externalApplication);
+                        }
+                      } catch (e) {
+                        debugPrint("Could not launch download URL: $e");
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      shadowColor: Colors.transparent,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      "Update Now",
+                      style: GoogleFonts.nunito(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   // -------------------------
@@ -995,7 +1189,7 @@ class _DashboardState extends State<Dashboard> {
         }
       }
 
-      final url = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
+      final url = Uri.parse("https://finsoft.ai.in/wapp/api/mobile/");
 
       final String effectiveUid = uid.isNotEmpty ? uid : widget.uid;
       final String effectiveDeviceId = deviceId.isNotEmpty ? deviceId : "12345";
@@ -3188,7 +3382,7 @@ class _EnrollmentBottomPopupState extends State<EnrollmentBottomPopup> {
       debugPrint("   edate: $_edate");
 
       final response = await http.post(
-        Uri.parse("https://microfinsoft.com/wapp/api/mobile/"),
+        Uri.parse("https://finsoft.ai.in/wapp/api/mobile/"),
         body: body,
       );
 
@@ -4346,7 +4540,7 @@ class _LoanDetailsBottomPopupState extends State<LoanDetailsBottomPopup> {
         });
       }
 
-      final url = Uri.parse("https://microfinsoft.com/wapp/api/mobile/");
+      final url = Uri.parse("https://finsoft.ai.in/wapp/api/mobile/");
 
       final now = DateTime.now();
       final todayDate =

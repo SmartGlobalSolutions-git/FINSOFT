@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:intl/intl.dart';
 
 class LoanOverduePage extends StatefulWidget {
   const LoanOverduePage({super.key});
@@ -24,10 +25,14 @@ class _LoanOverduePageState extends State<LoanOverduePage> {
   final Color fieldBgColor = const Color(0xFFF8F9FB);
 
   // Filter Controllers
-
   String _selectedAgent = "Loading...";
   String _selectedGroup = "ALL";
   String _selectedRoute = "KJP";
+
+  // Date and Days Filters
+  DateTime _selectedReportDate = DateTime.now();
+  final TextEditingController _dateController = TextEditingController();
+  String _selectedDaysFilter = ""; // Default to "ALL"
 
   // API Parameters
   String _cid = "";
@@ -47,7 +52,14 @@ class _LoanOverduePageState extends State<LoanOverduePage> {
   @override
   void initState() {
     super.initState();
+    _dateController.text = DateFormat('yyyy-MM-dd').format(_selectedReportDate);
     _loadUserData();
+  }
+
+  @override
+  void dispose() {
+    _dateController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadUserData() async {
@@ -103,7 +115,7 @@ class _LoanOverduePageState extends State<LoanOverduePage> {
       };
       debugPrint("Group request body: $body");
       final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
         body: body,
       );
       
@@ -127,7 +139,7 @@ class _LoanOverduePageState extends State<LoanOverduePage> {
     setState(() => _isLoadingRoutes = true);
     try {
       final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
         body: {
           'cid': _cid,
           'type': '127',
@@ -163,25 +175,32 @@ class _LoanOverduePageState extends State<LoanOverduePage> {
     });
 
     try {
-      final body = {
+      final Map<String, String> body = {
         'cid': _cid,
         'type': '185',
-        'ln': _ln,
-        'lt': _lt,
+        'ln': _lt, // Swapped: backend expects Latitude in ln
+        'lt': _ln, // Swapped: backend expects Longitude in lt
         'device_id': _deviceId,
         'uid': _uid,
-        'grp': _selectedGroupId ?? '',
+        'report_date': _dateController.text.trim(),
+        'days_filter': _selectedDaysFilter,
       };
+      if (_selectedGroupId != null && _selectedGroupId!.isNotEmpty) {
+        body['grp'] = _selectedGroupId!;
+      }
+      if (_selectedRouteId != null && _selectedRouteId!.isNotEmpty) {
+        body['route'] = _selectedRouteId!;
+      }
       debugPrint("Report request body: $body");
       final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
         body: body,
       );
 
       if (!mounted) return;
 
       if (response.statusCode == 200) {
-        debugPrint("Loan overdue response: ${response.body}");
+        // debugPrint("Loan overdue response: ${response.body}");
         final Map<String, dynamic> data = json.decode(response.body);
         if (data['error'] == false) {
           setState(() {
@@ -268,7 +287,7 @@ class _LoanOverduePageState extends State<LoanOverduePage> {
           const SizedBox(height: 20),
           _buildFieldLabel("Agent / Staff"),
           _buildDropdownField(_selectedAgent),
-            const SizedBox(height: 20),
+          const SizedBox(height: 20),
           _buildFieldLabel("Group"),
           _buildApiDropdown(
             value: _selectedGroupId,
@@ -278,8 +297,18 @@ class _LoanOverduePageState extends State<LoanOverduePage> {
             onChanged: (val) {
               setState(() {
                 _selectedGroupId = val;
-                final selected = _groupList.firstWhere((e) => e['id'].toString() == val);
-                _selectedGroup = selected['name'];
+                if (val != null) {
+                  final selected = _groupList.firstWhere((e) => e['id'].toString() == val);
+                  _selectedGroup = selected['name'];
+                } else {
+                  _selectedGroup = "ALL";
+                }
+              });
+            },
+            onClear: () {
+              setState(() {
+                _selectedGroupId = null;
+                _selectedGroup = "ALL";
               });
             },
           ),
@@ -293,15 +322,93 @@ class _LoanOverduePageState extends State<LoanOverduePage> {
             onChanged: (val) {
               setState(() {
                 _selectedRouteId = val;
-                final selected = _routeList.firstWhere((e) => e['id'].toString() == val);
-                _selectedRoute = selected['name'];
+                if (val != null) {
+                  final selected = _routeList.firstWhere((e) => e['id'].toString() == val);
+                  _selectedRoute = selected['name'];
+                } else {
+                  _selectedRoute = "ALL";
+                }
+              });
+            },
+            onClear: () {
+              setState(() {
+                _selectedRouteId = null;
+                _selectedRoute = "ALL";
               });
             },
           ),
+          const SizedBox(height: 20),
+          _buildFieldLabel("Report Date"),
+          _buildDateField(_dateController.text, () => _selectReportDate(context)),
+          const SizedBox(height: 20),
+          _buildFieldLabel("Days Filter"),
+          _buildApiDropdown(
+            value: _selectedDaysFilter,
+            items: const [
+              {'id': '', 'name': 'ALL'},
+              {'id': '30', 'name': '30 days'},
+              {'id': '60', 'name': '60 days'},
+              {'id': '90', 'name': '90 days'},
+              {'id': '91', 'name': '90+ days'},
+            ],
+            hint: "Select Days",
+            isLoading: false,
+            onChanged: (val) {
+              setState(() {
+                _selectedDaysFilter = val ?? "";
+              });
+            },
+          ),
+          const SizedBox(height: 20),
         ],
       ),
     );
   }
+
+  Future<void> _selectReportDate(BuildContext context) async {
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedReportDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null && picked != _selectedReportDate) {
+      setState(() {
+        _selectedReportDate = picked;
+        _dateController.text = DateFormat('yyyy-MM-dd').format(picked);
+      });
+    }
+  }
+
+  Widget _buildDateField(String value, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        decoration: BoxDecoration(
+          color: fieldBgColor,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.grey.shade200),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              value.isNotEmpty ? value : "Select Date",
+              style: GoogleFonts.poppins(
+                fontSize: 15,
+                color: primaryColor,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            Icon(Icons.calendar_month, color: Colors.grey.shade400),
+          ],
+        ),
+      ),
+    );
+  }
+
 
   Widget _buildFieldLabel(String label) {
     return Padding(
@@ -343,6 +450,7 @@ class _LoanOverduePageState extends State<LoanOverduePage> {
     required String hint,
     required bool isLoading,
     required ValueChanged<String?> onChanged,
+    VoidCallback? onClear,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -351,30 +459,48 @@ class _LoanOverduePageState extends State<LoanOverduePage> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.grey.shade200),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButtonFormField<String>(
-          value: value,
-          hint: Text(
-            isLoading ? "Loading..." : hint,
-            style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
-          ),
-          items: items.map((item) {
-            return DropdownMenuItem<String>(
-              value: item['id'].toString(),
-              child: Text(
-                item['name'].toString(),
-                style: GoogleFonts.poppins(fontSize: 14, color: primaryColor),
+      child: Row(
+        children: [
+          Expanded(
+            child: DropdownButtonHideUnderline(
+              child: DropdownButtonFormField<String>(
+                value: value,
+                hint: Text(
+                  isLoading ? "Loading..." : hint,
+                  style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
+                ),
+                items: items.map((item) {
+                  return DropdownMenuItem<String>(
+                    value: item['id'].toString(),
+                    child: Text(
+                      item['name'].toString(),
+                      style: GoogleFonts.poppins(fontSize: 14, color: primaryColor),
+                    ),
+                  );
+                }).toList(),
+                onChanged: onChanged,
+                icon: Icon(Icons.keyboard_arrow_down, color: Colors.grey.shade400),
+                decoration: const InputDecoration(
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
+                ),
+                isExpanded: true,
               ),
-            );
-          }).toList(),
-          onChanged: onChanged,
-          icon: Icon(Icons.keyboard_arrow_down, color: Colors.grey.shade400),
-          decoration: const InputDecoration(
-            border: InputBorder.none,
-            contentPadding: EdgeInsets.zero,
+            ),
           ),
-          isExpanded: true,
-        ),
+          if (value != null && onClear != null)
+            GestureDetector(
+              onTap: onClear,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8.0),
+                child: Icon(
+                  Icons.close,
+                  size: 20,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

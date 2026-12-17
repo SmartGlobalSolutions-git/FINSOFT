@@ -52,7 +52,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
   }
 
   Future<void> _fetchDocumentTypes() async {
-    const String apiUrl = "https://microfinsoft.com/wapp/api/mobile/";
+    const String apiUrl = "https://finsoft.ai.in/wapp/api/mobile/";
     try {
       final prefs = await SharedPreferences.getInstance();
       final String cid = prefs.getString('cid') ?? "";
@@ -95,7 +95,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
   Future<List<Map<String, dynamic>>> _searchLeads(String query) async {
     if (query.length < 2) return [];
     
-    const String apiUrl = "https://microfinsoft.com/wapp/api/mobile/";
+    const String apiUrl = "https://finsoft.ai.in/wapp/api/mobile/";
     try {
       final prefs = await SharedPreferences.getInstance();
       final String cid = prefs.getString('cid') ?? "";
@@ -143,7 +143,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
 
     setState(() => _isSubmitting = true);
 
-    const String apiUrl = "https://microfinsoft.com/wapp/api/mobile/";
+    const String apiUrl = "https://finsoft.ai.in/wapp/api/mobile/";
     try {
       final prefs = await SharedPreferences.getInstance();
       final String cid = prefs.getString('cid') ?? "";

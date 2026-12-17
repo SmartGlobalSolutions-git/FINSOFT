@@ -168,7 +168,7 @@ class _VerificationloanScreenState extends State<VerificationloanScreen> {
   Future<void> _fetchLoanList() async {
     try {
       final resp = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
         body: {
           'type': '102',
           'cid': _cid ?? '',
@@ -236,7 +236,7 @@ class _VerificationloanScreenState extends State<VerificationloanScreen> {
     try {
       final req = http.MultipartRequest(
         "POST",
-        Uri.parse("https://microfinsoft.com/wapp/api/mobile/"),
+        Uri.parse("https://finsoft.ai.in/wapp/api/mobile/"),
       );
 
       req.fields.addAll({

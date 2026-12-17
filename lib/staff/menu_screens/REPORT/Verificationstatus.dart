@@ -122,7 +122,7 @@ class _VerificationstatusState extends State<Verificationstatus> {
   String staff = '';
 
   // API Config
-  static const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+  static const String apiUrl = 'https://finsoft.ai.in/wapp/api/mobile/';
   static const String verificationReportType = '169';
   static const String verifiedDetailsType =
       '174'; // New API type for verified details
@@ -956,7 +956,7 @@ class _VerificationDetailScreenState extends State<VerificationDetailScreen> {
   final TextEditingController agentController = TextEditingController();
 
   // API Config
-  static const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+  static const String apiUrl = 'https://finsoft.ai.in/wapp/api/mobile/';
   static const String verifiedDetailsType = '174';
 
   @override

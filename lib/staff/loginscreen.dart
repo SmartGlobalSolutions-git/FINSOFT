@@ -240,7 +240,7 @@ class _LoginScreenState extends State<LoginScreen> {
   String _deviceId = "unknown_device";
   double? _latitude, _longitude;
 
-  static const String apiUrl = "https://microfinsoft.com/wapp/api/mobile/";
+  static const String apiUrl = "https://finsoft.ai.in/wapp/api/mobile/";
   final _formKey = GlobalKey<FormState>();
 
   @override

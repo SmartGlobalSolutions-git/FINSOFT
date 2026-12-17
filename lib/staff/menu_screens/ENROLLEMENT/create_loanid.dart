@@ -89,7 +89,7 @@ class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
       final token = prefs.getString('token') ?? '';
 
       final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
           'Authorization': 'Bearer $token',
@@ -210,7 +210,7 @@ class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
       final token = prefs.getString('token') ?? '';
 
       final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
           'Authorization': 'Bearer $token',
@@ -244,7 +244,7 @@ class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
       final token = prefs.getString('token') ?? '';
 
       final response = await http.post(
-        Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+        Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
           'Authorization': 'Bearer $token',
@@ -323,7 +323,7 @@ class _CreateTempIDScreenState extends State<CreateTempIDScreen> {
 
     // -------------------- API CALL --------------------
     final response = await http.post(
-      Uri.parse('https://microfinsoft.com/wapp/api/mobile/'),
+      Uri.parse('https://finsoft.ai.in/wapp/api/mobile/'),
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         'Authorization': 'Bearer $token',

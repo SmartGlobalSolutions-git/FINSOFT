@@ -68,7 +68,7 @@ class SubscriberRecord {
 
 /// 🔹 Search API Service
 class SearchApiService {
-  static const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+  static const String apiUrl = 'https://finsoft.ai.in/wapp/api/mobile/';
 
   Future<List<SubscriberSuggestion>> fetchSuggestions(String searchName) async {
     if (searchName.isEmpty) return [];
@@ -112,7 +112,7 @@ class SearchApiService {
 
 /// 🔹 Subscriber Balance API Service
 class ApiService {
-  static const String apiUrl = 'https://microfinsoft.com/wapp/api/mobile/';
+  static const String apiUrl = 'https://finsoft.ai.in/wapp/api/mobile/';
 
   Future<List<SubscriberRecord>> fetchSubscriberBalance(String name) async {
     final prefs = await SharedPreferences.getInstance();

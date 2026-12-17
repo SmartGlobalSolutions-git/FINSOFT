@@ -69,7 +69,7 @@ class _FamilyBalanceState extends State<FamilyBalance> {
 
   // FETCH GROUP SUGGESTIONS (Type: 125)
   Future<void> _fetchFamilySuggestions(String query) async {
-    final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+    final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
 
     final body = {
       'lt': _lt ?? '12345',
@@ -116,7 +116,7 @@ class _FamilyBalanceState extends State<FamilyBalance> {
       totalBalance = 0;
     });
 
-    final url = Uri.parse('https://microfinsoft.com/wapp/api/mobile/');
+    final url = Uri.parse('https://finsoft.ai.in/wapp/api/mobile/');
 
     final body = {
       'lt': _lt ?? '12345',
